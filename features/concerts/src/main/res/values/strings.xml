@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="concerts_title">Concerts</string>
+    <string name="concerts_error_title">Unable to load concerts</string>
+    <string name="concerts_retry">Retry</string>
+    <string name="concerts_empty">No concerts available</string>
+    <string name="concert_detail_date">Date</string>
+    <string name="concert_detail_venue">Venue</string>
+    <string name="concert_detail_back">Back</string>
+    <string name="concert_detail_lineup">Artists</string>
+    <string name="concert_detail_tickets">View on setlist.fm</string>
+    <string name="genre_all">All</string>
+    <string name="search_placeholder">Search an artist, a venue or an event</string>
+    <string name="search_section_artists">Artists</string>
+    <string name="search_section_venues">Concert venues</string>
+    <string name="search_section_events">Events</string>
+    <string name="filter_date_label">Date</string>
+    <string name="filter_date_start">From</string>
+    <string name="filter_date_end">To</string>
+    <string name="filter_location_label">Location</string>
+    <string name="filter_genre_label">Genre</string>
+    <string name="filter_location_city">Search a city…</string>
+    <string name="concerts_no_results">No concerts for this search</string>
+    <string name="search_see_all_artists">See all artists</string>
+    <string name="search_see_all_venues">See all venues</string>
+    <string name="search_see_all_events">See all events</string>
+    <string name="detail_upcoming_concerts">Upcoming concerts</string>
+    <string name="detail_past_concerts">Past concerts</string>
+    <string name="detail_setlist">Setlist</string>
+    <string name="detail_albums">Albums</string>
+    <string name="detail_song_cover">cover of %1$s</string>
+    <string name="detail_song_tape">tape</string>
+    <string name="detail_no_upcoming_concerts">No upcoming concerts</string>
+    <string name="detail_no_past_concerts">No past concerts</string>
+    <string name="venue_detail_address">Address</string>
+    <string name="venue_detail_open_maps">Open in Maps</string>
+    <string name="see_all_title_artists">Artists</string>
+    <string name="see_all_title_venues">Concert venues</string>
+    <string name="see_all_title_events">Events</string>
+</resources>

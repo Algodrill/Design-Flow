@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cd_back_button">Retour</string>
+    <string name="cd_switch_to_light_theme">Passer au thème clair</string>
+    <string name="cd_switch_to_dark_theme">Passer au thème sombre</string>
+    <string name="cd_icon_sun">Soleil</string>
+    <string name="cd_icon_moon">Lune</string>
+    <string name="cd_icon_settings">Paramètres</string>
+    <string name="cd_icon_search">Rechercher</string>
+    <string name="cd_icon_close">Fermer</string>
+</resources>

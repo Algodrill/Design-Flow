@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">showcase</string>
+
+    <string name="tokens_colorPrimary_text">Primary</string>
+    <string name="tokens_colorOnPrimary_text">On Primary</string>
+    <string name="tokens_colorPrimaryContainer_text">Primary Container</string>
+    <string name="tokens_colorOnPrimaryContainer_text">On Primary Container</string>
+    <string name="tokens_colorSecondary_text">Secondary</string>
+    <string name="tokens_colorOnSecondary_text">On Secondary</string>
+    <string name="tokens_colorSecondaryContainer_text">Secondary Container</string>
+    <string name="tokens_colorOnSecondaryContainer_text">On Secondary Container</string>
+    <string name="tokens_colorTertiary_text">Tertiary</string>
+    <string name="tokens_colorOnTertiary_text">On Tertiary</string>
+    <string name="tokens_colorTertiaryContainer_text">Tertiary Container</string>
+    <string name="tokens_colorOnTertiaryContainer_text">On Tertiary Container</string>
+    <string name="tokens_colorBackground_text">Background</string>
+    <string name="tokens_colorOnBackground_text">On Background</string>
+    <string name="tokens_colorSurface_text">Surface</string>
+    <string name="tokens_colorOnSurface_text">On Surface</string>
+    <string name="tokens_colorError_text">Error</string>
+    <string name="tokens_colorOnError_text">On Error</string>
+    <string name="tokens_colorErrorContainer_text">Error Container</string>
+    <string name="tokens_colorOnErrorContainer_text">On Error Container</string>
+    <string name="tokens_typography_text">Sample text</string>
+
+</resources>

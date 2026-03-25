@@ -1,0 +1,3382 @@
+package com.algodrill.concerts.data
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.algodrill.concerts.domain.model.Genre
+import com.algodrill.concerts.domain.model.LocationFilter
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class FilterPreferences @Inject constructor(
+    private val dataStore: DataStore<Preferences>,
+) {
+
+    private companion object {
+        val LOCATION_CITY = stringPreferencesKey("filter_location_city")
+        val LOCATION_COUNTRY = stringPreferencesKey("filter_location_country")
+        val LOCATION_DISPLAY_NAME = stringPreferencesKey("filter_location_display_name")
+        val GENRE_ID = stringPreferencesKey("filter_genre_id")
+        val GENRE_NAME = stringPreferencesKey("filter_genre_name")
+    }
+
+    val locationFilter: Flow<LocationFilter> = dataStore.data.map { prefs ->
+        LocationFilter(
+            city = prefs[LOCATION_CITY] ?: "Lyon",
+            country = prefs[LOCATION_COUNTRY] ?: "FR",
+            displayName = prefs[LOCATION_DISPLAY_NAME] ?: "Lyon, France",
+        )
+    }
+
+    val selectedGenre: Flow<Genre?> = dataStore.data.map { prefs ->
+        val id = prefs[GENRE_ID]
+        val name = prefs[GENRE_NAME]
+        if (id != null && name != null) Genre(id, name) else null
+    }
+
+    suspend fun setLocationFilter(filter: LocationFilter) {
+        dataStore.edit { prefs ->
+            prefs[LOCATION_CITY] = filter.city
+            prefs[LOCATION_COUNTRY] = filter.country
+            prefs[LOCATION_DISPLAY_NAME] = filter.displayName
+        }
+    }
+
+    suspend fun setSelectedGenre(genre: Genre?) {
+        dataStore.edit { prefs ->
+            if (genre != null) {
+                prefs[GENRE_ID] = genre.id
+                prefs[GENRE_NAME] = genre.name
+            } else {
+                prefs.remove(GENRE_ID)
+                prefs.remove(GENRE_NAME)
+            }
+        }
+    }
+}
+package com.algodrill.concerts.data.api
+
+import com.algodrill.concerts.data.model.BitEvent
+import retrofit2.http.GET
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+interface BandsintownApi {
+
+    @GET("artists/{artistName}/events")
+    suspend fun getArtistEvents(
+        @Path("artistName") artistName: String,
+        @Query("app_id") appId: String = APP_ID,
+        @Query("date") date: String = "upcoming",
+    ): List<BitEvent>
+
+    companion object {
+        const val BASE_URL = "https://rest.bandsintown.com/"
+        const val APP_ID = "js_is_awesome"
+    }
+}
+package com.algodrill.concerts.data.api
+
+import com.algodrill.concerts.data.model.DzAlbumListResponse
+import com.algodrill.concerts.data.model.DzArtistSearchResponse
+import com.algodrill.concerts.data.model.DzTrackSearchResponse
+import retrofit2.http.GET
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+interface DeezerApi {
+
+    @GET("search/artist")
+    suspend fun searchArtist(
+        @Query("q") query: String,
+        @Query("limit") limit: Int = 1,
+    ): DzArtistSearchResponse
+
+    @GET("artist/{id}/albums")
+    suspend fun getArtistAlbums(
+        @Path("id") artistId: Long,
+        @Query("limit") limit: Int = 1,
+    ): DzAlbumListResponse
+
+    @GET("search/track")
+    suspend fun searchTrack(
+        @Query("q") query: String,
+        @Query("limit") limit: Int = 1,
+    ): DzTrackSearchResponse
+
+    companion object {
+        const val BASE_URL = "https://api.deezer.com/"
+    }
+}
+package com.algodrill.concerts.data.api
+
+import com.algodrill.concerts.data.model.SfArtistsResponse
+import com.algodrill.concerts.data.model.SfCitiesResponse
+import com.algodrill.concerts.data.model.SfSetlistsResponse
+import com.algodrill.concerts.data.model.SfVenuesResponse
+import retrofit2.http.GET
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+interface SetlistFmApi {
+
+    @GET("1.0/search/setlists")
+    suspend fun searchSetlists(
+        @Query("cityName") cityName: String? = null,
+        @Query("countryCode") countryCode: String? = null,
+        @Query("artistMbid") artistMbid: String? = null,
+        @Query("artistName") artistName: String? = null,
+        @Query("year") year: Int? = null,
+        @Query("p") page: Int = 1,
+    ): SfSetlistsResponse
+
+    @GET("1.0/artist/{mbid}/setlists")
+    suspend fun getArtistSetlists(
+        @Path("mbid") mbid: String,
+        @Query("p") page: Int = 1,
+    ): SfSetlistsResponse
+
+    @GET("1.0/venue/{venueId}/setlists")
+    suspend fun getVenueSetlists(
+        @Path("venueId") venueId: String,
+        @Query("p") page: Int = 1,
+    ): SfSetlistsResponse
+
+    @GET("1.0/search/artists")
+    suspend fun searchArtists(
+        @Query("artistName") artistName: String,
+        @Query("p") page: Int = 1,
+    ): SfArtistsResponse
+
+    @GET("1.0/search/venues")
+    suspend fun searchVenues(
+        @Query("name") name: String,
+        @Query("p") page: Int = 1,
+    ): SfVenuesResponse
+
+    @GET("1.0/search/cities")
+    suspend fun searchCities(
+        @Query("name") name: String,
+        @Query("p") page: Int = 1,
+    ): SfCitiesResponse
+
+    companion object {
+        const val BASE_URL = "https://api.setlist.fm/rest/"
+        const val API_KEY = "j-nUrVzAPf7qwG9InDy9yOerb-fpgYdWCZqV"
+    }
+}
+package com.algodrill.concerts.data.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class BitEvent(
+    val id: String = "",
+    val datetime: String = "",
+    val title: String = "",
+    val url: String = "",
+    val artist: BitArtist = BitArtist(),
+    val venue: BitVenue = BitVenue(),
+    val lineup: List<String> = emptyList(),
+    val offers: List<BitOffer> = emptyList(),
+)
+
+@Serializable
+data class BitArtist(
+    val id: String = "",
+    val name: String = "",
+    @SerialName("image_url") val imageUrl: String = "",
+    @SerialName("thumb_url") val thumbUrl: String = "",
+)
+
+@Serializable
+data class BitVenue(
+    val name: String = "",
+    val city: String = "",
+    val country: String = "",
+    val region: String = "",
+    val latitude: String = "",
+    val longitude: String = "",
+    val location: String = "",
+)
+
+@Serializable
+data class BitOffer(
+    val type: String = "",
+    val url: String = "",
+    val status: String = "",
+)
+package com.algodrill.concerts.data.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class DzArtistSearchResponse(
+    val data: List<DzArtist> = emptyList(),
+)
+
+@Serializable
+data class DzArtist(
+    val id: Long = 0,
+    val name: String = "",
+    @SerialName("picture_medium") val pictureMedium: String = "",
+    @SerialName("picture_xl") val pictureXl: String = "",
+)
+
+@Serializable
+data class DzAlbumListResponse(
+    val data: List<DzAlbum> = emptyList(),
+)
+
+@Serializable
+data class DzAlbum(
+    val id: Long = 0,
+    @SerialName("genre_id") val genreId: Int = 0,
+)
+
+@Serializable
+data class DzTrackSearchResponse(val data: List<DzTrack> = emptyList())
+
+@Serializable
+data class DzTrack(
+    val id: Long = 0,
+    val title: String = "",
+    val album: DzTrackAlbum = DzTrackAlbum(),
+)
+
+@Serializable
+data class DzTrackAlbum(
+    val id: Long = 0,
+    val title: String = "",
+    @SerialName("cover_small") val coverSmall: String = "",
+)
+package com.algodrill.concerts.data.model
+
+import kotlinx.serialization.Serializable
+
+// ── Setlists ────────────────────────────────────────────────────────
+
+@Serializable
+data class SfSetlistsResponse(
+    val type: String = "",
+    val itemsPerPage: Int = 20,
+    val page: Int = 1,
+    val total: Int = 0,
+    val setlist: List<SfSetlist> = emptyList(),
+)
+
+@Serializable
+data class SfSetlist(
+    val id: String = "",
+    val eventDate: String = "",
+    val artist: SfArtist = SfArtist(),
+    val venue: SfVenue = SfVenue(),
+    val tour: SfTour? = null,
+    val sets: SfSets = SfSets(),
+    val url: String = "",
+)
+
+@Serializable
+data class SfSets(
+    val set: List<SfSet> = emptyList(),
+)
+
+@Serializable
+data class SfSet(
+    val name: String = "",
+    val song: List<SfSong> = emptyList(),
+)
+
+@Serializable
+data class SfSong(
+    val name: String = "",
+    val tape: Boolean = false,
+    val cover: SfArtist? = null,
+    val info: String = "",
+)
+
+@Serializable
+data class SfTour(
+    val name: String = "",
+)
+
+// ── Artists ──────────────────────────────────────────────────────────
+
+@Serializable
+data class SfArtistsResponse(
+    val type: String = "",
+    val itemsPerPage: Int = 30,
+    val page: Int = 1,
+    val total: Int = 0,
+    val artist: List<SfArtist> = emptyList(),
+)
+
+@Serializable
+data class SfArtist(
+    val mbid: String = "",
+    val name: String = "",
+    val sortName: String = "",
+    val disambiguation: String = "",
+    val url: String = "",
+)
+
+// ── Cities ──────────────────────────────────────────────────────────
+
+@Serializable
+data class SfCitiesResponse(
+    val type: String = "",
+    val itemsPerPage: Int = 30,
+    val page: Int = 1,
+    val total: Int = 0,
+    val cities: List<SfCity> = emptyList(),
+)
+
+// ── Venues ──────────────────────────────────────────────────────────
+
+@Serializable
+data class SfVenuesResponse(
+    val type: String = "",
+    val itemsPerPage: Int = 30,
+    val page: Int = 1,
+    val total: Int = 0,
+    val venue: List<SfVenue> = emptyList(),
+)
+
+@Serializable
+data class SfVenue(
+    val id: String = "",
+    val name: String = "",
+    val city: SfCity = SfCity(),
+    val url: String = "",
+)
+
+@Serializable
+data class SfCity(
+    val id: String = "",
+    val name: String = "",
+    val state: String = "",
+    val stateCode: String = "",
+    val coords: SfCoords = SfCoords(),
+    val country: SfCountry = SfCountry(),
+)
+
+@Serializable
+data class SfCoords(
+    val lat: Double = 0.0,
+    val long: Double = 0.0,
+)
+
+@Serializable
+data class SfCountry(
+    val code: String = "",
+    val name: String = "",
+)
+package com.algodrill.concerts.data.repository
+
+import com.algodrill.concerts.data.api.BandsintownApi
+import com.algodrill.concerts.data.api.DeezerApi
+import com.algodrill.concerts.data.api.SetlistFmApi
+import com.algodrill.concerts.data.model.BitEvent
+import com.algodrill.concerts.data.model.SfSetlist
+import com.algodrill.concerts.data.model.SfSetlistsResponse
+import com.algodrill.concerts.domain.model.CitySuggestion
+import com.algodrill.concerts.domain.model.Concert
+import com.algodrill.concerts.domain.model.SetlistSong
+import com.algodrill.concerts.domain.model.SearchSuggestion
+import com.algodrill.concerts.domain.repository.ConcertRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import android.util.Log
+import retrofit2.HttpException
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private const val TAG = "ConcertRepository"
+
+@Singleton
+class ConcertRepositoryImpl @Inject constructor(
+    private val api: SetlistFmApi,
+    private val deezerApi: DeezerApi,
+    private val bandsintownApi: BandsintownApi,
+) : ConcertRepository {
+
+    private data class ArtistCache(
+        val imageMedium: String? = null,
+        val imageXl: String? = null,
+        val genreId: String? = null,
+    )
+
+    private val artistCache = ConcurrentHashMap<String, ArtistCache>()
+
+    override suspend fun searchEvents(
+        venueCity: String?,
+        venueCountry: String?,
+        artistMbid: String?,
+        venueId: String?,
+    ): List<Concert> {
+        val setlists = try {
+            when {
+                artistMbid != null -> {
+                    fetchAllSetlistPages { page -> api.searchSetlists(artistMbid = artistMbid, page = page) }
+                }
+                venueId != null -> {
+                    fetchAllSetlistPages { page -> api.getVenueSetlists(venueId = venueId, page = page) }
+                }
+                else -> {
+                    fetchAllSetlistPages { page ->
+                        api.searchSetlists(
+                            cityName = venueCity,
+                            countryCode = venueCountry,
+                            page = page,
+                        )
+                    }
+                }
+            }
+        } catch (_: HttpException) {
+            emptyList()
+        }
+
+        val concerts = setlists.map { it.toConcert() }
+        return enrichWithImages(concerts)
+    }
+
+    private suspend fun fetchAllSetlistPages(
+        fetch: suspend (page: Int) -> SfSetlistsResponse,
+    ): List<SfSetlist> {
+        val first = fetch(1)
+        val allSetlists = first.setlist.toMutableList()
+        val totalPages = ((first.total + first.itemsPerPage - 1) / first.itemsPerPage)
+            .coerceAtMost(MAX_PAGES)
+        if (totalPages > 1) {
+            coroutineScope {
+                (2..totalPages).map { page ->
+                    async {
+                        try { fetch(page).setlist } catch (_: Exception) { emptyList() }
+                    }
+                }.awaitAll().forEach { allSetlists.addAll(it) }
+            }
+        }
+        return allSetlists
+    }
+
+    override suspend fun searchPerformers(
+        query: String,
+    ): List<SearchSuggestion.ArtistSuggestion> {
+        val response = api.searchArtists(artistName = query)
+        val queryLower = query.lowercase()
+        val sorted = response.artist
+            .sortedWith(compareBy { artistRelevanceScore(it.name.lowercase(), queryLower) })
+            .distinctBy { it.name.lowercase() }
+
+        val uncached = sorted.map { it.name }.filter { !artistCache.containsKey(it.lowercase()) }
+        if (uncached.isNotEmpty()) {
+            coroutineScope {
+                uncached.map { name -> async { fetchArtistData(name) } }.awaitAll()
+            }
+        }
+
+        return sorted.map { artist ->
+            SearchSuggestion.ArtistSuggestion(
+                artistName = artist.name,
+                artistMbid = artist.mbid,
+                imageUrl = artistCache[artist.name.lowercase()]?.imageMedium,
+            )
+        }
+    }
+
+    private fun artistRelevanceScore(name: String, query: String): Int = when {
+        name == query -> 0
+        name.startsWith(query) -> 1
+        name.split(" ").any { it == query } -> 2
+        name.contains(query) -> 3
+        else -> 4
+    }
+
+    override suspend fun searchVenues(
+        query: String,
+    ): List<SearchSuggestion.VenueSuggestion> {
+        val response = api.searchVenues(name = query)
+        val queryLower = query.lowercase()
+        return response.venue
+            .sortedWith(compareBy { artistRelevanceScore(it.name.lowercase(), queryLower) })
+            .map { venue ->
+                SearchSuggestion.VenueSuggestion(
+                    venueName = venue.name,
+                    venueId = venue.id,
+                    city = venue.city.name,
+                    lat = venue.city.coords.lat,
+                    lng = venue.city.coords.long,
+                )
+            }
+    }
+
+    override suspend fun searchCities(query: String): List<CitySuggestion> {
+        val response = try {
+            api.searchCities(name = query)
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        val queryLower = query.lowercase()
+        return response.cities
+            .map { city ->
+                CitySuggestion(
+                    cityName = city.name,
+                    state = city.state,
+                    countryCode = city.country.code.uppercase(),
+                    countryName = city.country.name,
+                )
+            }
+            .distinctBy { "${it.cityName},${it.countryCode}" }
+            .sortedWith(
+                compareBy<CitySuggestion> { artistRelevanceScore(it.cityName.lowercase(), queryLower) }
+                    .thenBy { COUNTRY_PRIORITY[it.countryCode] ?: Int.MAX_VALUE },
+            )
+            .take(10)
+    }
+
+    override suspend fun enrichSetlistWithAlbums(
+        artistName: String,
+        songs: List<SetlistSong>,
+    ): List<SetlistSong> = coroutineScope {
+        songs.map { song ->
+            async {
+                if (song.isTape || song.coverArtist != null) return@async song
+                try {
+                    val query = "artist:\"$artistName\" track:\"${song.name}\""
+                    val response = deezerApi.searchTrack(query = query, limit = 1)
+                    val albumTitle = response.data.firstOrNull()?.album?.title
+                    song.copy(albumName = albumTitle)
+                } catch (_: Exception) {
+                    song
+                }
+            }
+        }.awaitAll()
+    }
+
+    override suspend fun getUpcomingArtistEvents(artistName: String): List<Concert> {
+        return try {
+            val events = bandsintownApi.getArtistEvents(artistName = artistName)
+            val concerts = events.map { it.toConcert() }
+            enrichWithImages(concerts)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private suspend fun enrichWithImages(concerts: List<Concert>): List<Concert> {
+        val uniqueNames = concerts.map { it.artistName }.distinct()
+        val uncached = uniqueNames.filter { !artistCache.containsKey(it.lowercase()) }
+
+        if (uncached.isNotEmpty()) {
+            coroutineScope {
+                uncached.map { name ->
+                    async { fetchArtistData(name) }
+                }.awaitAll()
+            }
+        }
+
+        return concerts.map { concert ->
+            val cache = artistCache[concert.artistName.lowercase()]
+            concert.copy(
+                imageUrl = cache?.imageMedium,
+                imageLargeUrl = cache?.imageXl,
+                genreId = cache?.genreId,
+            )
+        }
+    }
+
+    private suspend fun fetchArtistData(name: String) {
+        val key = name.lowercase()
+        if (artistCache.containsKey(key)) return
+        try {
+            val response = deezerApi.searchArtist(query = name, limit = 1)
+            val artist = response.data.firstOrNull()
+            if (artist != null) {
+                val genreId = try {
+                    val albums = deezerApi.getArtistAlbums(artist.id, limit = 1)
+                    albums.data.firstOrNull()?.genreId?.let { DEEZER_GENRE_MAP[it] }
+                } catch (_: Exception) { null }
+                artistCache[key] = ArtistCache(
+                    imageMedium = artist.pictureMedium.ifBlank { null },
+                    imageXl = artist.pictureXl.ifBlank { null },
+                    genreId = genreId,
+                )
+            } else {
+                Log.w(TAG, "Deezer: no artist found for \"$name\"")
+                artistCache[key] = ArtistCache()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Deezer image fetch failed for \"$name\"", e)
+            artistCache[key] = ArtistCache()
+        }
+    }
+
+    private fun BitEvent.toConcert(): Concert {
+        val parsedDate = parseBitDatetime(datetime)
+        return Concert(
+            id = "bit_$id",
+            artistName = artist.name,
+            date = formatDate(parsedDate),
+            datetime = parsedDate,
+            venue = venue.name,
+            city = venue.city,
+            region = venue.region,
+            country = venue.country,
+            imageUrl = artist.thumbUrl.ifBlank { null },
+            imageLargeUrl = artist.imageUrl.ifBlank { null },
+            lineup = lineup,
+            ticketUrl = offers.firstOrNull { it.status == "available" }?.url,
+        )
+    }
+
+    private fun SfSetlist.toConcert(): Concert {
+        val parsedDate = parseEventDate(eventDate)
+        val songs = sets.set.flatMap { set ->
+            set.song.map { song ->
+                SetlistSong(
+                    name = song.name,
+                    isTape = song.tape,
+                    coverArtist = song.cover?.name,
+                    info = song.info,
+                )
+            }
+        }
+        return Concert(
+            id = id,
+            artistName = artist.name,
+            date = formatDate(parsedDate),
+            datetime = parsedDate,
+            venue = venue.name,
+            city = venue.city.name,
+            region = venue.city.state,
+            country = venue.city.country.name,
+            imageUrl = null,
+            imageLargeUrl = null,
+            lineup = listOf(artist.name),
+            ticketUrl = url.ifBlank { null },
+            setlist = songs,
+        )
+    }
+
+    companion object {
+        private const val MAX_PAGES = 10
+
+        private val COUNTRY_PRIORITY = mapOf(
+            "FR" to 0, "BE" to 1, "CH" to 2, "CA" to 3,
+            "GB" to 4, "DE" to 5, "ES" to 6, "IT" to 7,
+            "US" to 8, "PT" to 9, "NL" to 10, "AT" to 11,
+        )
+
+        private val DEEZER_GENRE_MAP = mapOf(
+            1 to "pop",
+            2 to "hip-hop",
+            3 to "rock",
+            4 to "electronic",
+            5 to "rnb",
+            6 to "rock",
+            7 to "electronic",
+            8 to "folk",
+            9 to "reggae",
+            10 to "jazz",
+            11 to "classical",
+            13 to "metal",
+            14 to "rnb",
+            17 to "blues",
+            18 to "latin",
+            20 to "latin",
+            22 to "country",
+            152 to "metal",
+            464 to "metal",
+        )
+
+        private val apiDateFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy")
+        private val bitDatetimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
+        private val displayFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.FRANCE)
+
+        private fun parseBitDatetime(raw: String): LocalDate? {
+            if (raw.isBlank()) return null
+            return try {
+                LocalDate.parse(raw, bitDatetimeFormatter)
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        private fun parseEventDate(raw: String): LocalDate? {
+            if (raw.isBlank()) return null
+            return try {
+                LocalDate.parse(raw, apiDateFormatter)
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        private fun formatDate(date: LocalDate?): String {
+            if (date == null) return ""
+            return try {
+                date.format(displayFormatter)
+            } catch (_: Exception) {
+                date.toString()
+            }
+        }
+    }
+}
+package com.algodrill.concerts.di
+
+import com.algodrill.concerts.data.api.BandsintownApi
+import com.algodrill.concerts.data.api.DeezerApi
+import com.algodrill.concerts.data.api.SetlistFmApi
+import com.algodrill.concerts.data.repository.ConcertRepositoryImpl
+import com.algodrill.concerts.domain.repository.ConcertRepository
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object ConcertModule {
+
+    @Provides
+    @Singleton
+    fun provideJson(): Json = Json { ignoreUnknownKeys = true }
+
+    @Provides
+    @Singleton
+    fun provideSetlistFmApi(json: Json): SetlistFmApi {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request().newBuilder()
+                    .addHeader("x-api-key", SetlistFmApi.API_KEY)
+                    .addHeader("Accept", "application/json")
+                    .build()
+                chain.proceed(request)
+            }
+            .addInterceptor(
+                HttpLoggingInterceptor().apply {
+                    level = HttpLoggingInterceptor.Level.BASIC
+                },
+            )
+            .build()
+
+        return Retrofit.Builder()
+            .baseUrl(SetlistFmApi.BASE_URL)
+            .client(client)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+            .create(SetlistFmApi::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideDeezerApi(json: Json): DeezerApi =
+        Retrofit.Builder()
+            .baseUrl(DeezerApi.BASE_URL)
+            .client(OkHttpClient.Builder().build())
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+            .create(DeezerApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideBandsintownApi(json: Json): BandsintownApi =
+        Retrofit.Builder()
+            .baseUrl(BandsintownApi.BASE_URL)
+            .client(OkHttpClient.Builder().build())
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+            .create(BandsintownApi::class.java)
+
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class ConcertBindsModule {
+
+    @Binds
+    @Singleton
+    abstract fun bindConcertRepository(impl: ConcertRepositoryImpl): ConcertRepository
+}
+package com.algodrill.concerts.domain.model
+
+import java.time.LocalDate
+
+data class Concert(
+    val id: String,
+    val artistName: String,
+    val date: String,
+    val datetime: LocalDate?,
+    val venue: String,
+    val city: String,
+    val region: String,
+    val country: String,
+    val imageUrl: String?,
+    val imageLargeUrl: String?,
+    val lineup: List<String>,
+    val ticketUrl: String?,
+    val setlist: List<SetlistSong> = emptyList(),
+    val genreId: String? = null,
+)
+
+data class SetlistSong(
+    val name: String,
+    val isTape: Boolean = false,
+    val coverArtist: String? = null,
+    val info: String = "",
+    val albumName: String? = null,
+)
+package com.algodrill.concerts.domain.model
+
+data class Genre(val id: String, val name: String) {
+
+    companion object {
+        val ALL = listOf(
+            Genre("pop", "Pop"),
+            Genre("rock", "Rock"),
+            Genre("hip-hop", "Hip-Hop"),
+            Genre("rnb", "R&B"),
+            Genre("electronic", "Electronic"),
+            Genre("jazz", "Jazz"),
+            Genre("classical", "Classical"),
+            Genre("country", "Country"),
+            Genre("metal", "Metal"),
+            Genre("indie", "Indie"),
+            Genre("latin", "Latin"),
+            Genre("reggae", "Reggae"),
+            Genre("blues", "Blues"),
+            Genre("folk", "Folk"),
+        )
+
+        val GENRE_KEYWORDS: Map<String, List<String>> = mapOf(
+            "pop" to listOf("pop", "synth-pop", "electropop", "k-pop", "j-pop"),
+            "rock" to listOf("rock", "punk", "grunge", "alternative", "garage", "post-punk"),
+            "hip-hop" to listOf("hip-hop", "hip hop", "rap", "trap", "grime", "drill"),
+            "rnb" to listOf("r&b", "rnb", "soul", "neo-soul", "motown"),
+            "electronic" to listOf("electronic", "edm", "techno", "house", "trance", "dubstep", "drum and bass", "dnb"),
+            "jazz" to listOf("jazz", "bebop", "swing", "fusion", "smooth jazz"),
+            "classical" to listOf("classical", "orchestra", "symphony", "opera", "chamber"),
+            "country" to listOf("country", "bluegrass", "americana", "nashville"),
+            "metal" to listOf("metal", "heavy metal", "death metal", "black metal", "thrash", "doom", "metalcore"),
+            "indie" to listOf("indie", "lo-fi", "shoegaze", "dream pop", "bedroom pop"),
+            "latin" to listOf("latin", "reggaeton", "salsa", "bachata", "cumbia", "bossa nova"),
+            "reggae" to listOf("reggae", "ska", "dub", "dancehall", "roots"),
+            "blues" to listOf("blues", "delta blues", "chicago blues", "rhythm and blues"),
+            "folk" to listOf("folk", "acoustic", "singer-songwriter", "celtic", "bluegrass"),
+        )
+    }
+}
+package com.algodrill.concerts.domain.model
+
+data class LocationFilter(
+    val city: String = "Lyon",
+    val country: String = "FR",
+    val displayName: String = "Lyon, France",
+)
+
+data class CitySuggestion(
+    val cityName: String,
+    val state: String,
+    val countryCode: String,
+    val countryName: String,
+) {
+    val displayName: String
+        get() = "$cityName, $countryName"
+}
+package com.algodrill.concerts.domain.model
+
+sealed class SearchSuggestion(val displayName: String) {
+    data class ArtistSuggestion(
+        val artistName: String,
+        val artistMbid: String,
+        val imageUrl: String? = null,
+    ) : SearchSuggestion(artistName)
+
+    data class VenueSuggestion(
+        val venueName: String,
+        val venueId: String,
+        val city: String,
+        val lat: Double = 0.0,
+        val lng: Double = 0.0,
+    ) : SearchSuggestion("$venueName, $city")
+
+    data class EventSuggestion(
+        val eventTitle: String,
+        val eventId: String,
+        val imageUrl: String? = null,
+    ) : SearchSuggestion(eventTitle)
+}
+package com.algodrill.concerts.domain.repository
+
+import com.algodrill.concerts.domain.model.CitySuggestion
+import com.algodrill.concerts.domain.model.Concert
+import com.algodrill.concerts.domain.model.SearchSuggestion
+import com.algodrill.concerts.domain.model.SetlistSong
+
+interface ConcertRepository {
+    suspend fun searchEvents(
+        venueCity: String? = null,
+        venueCountry: String? = null,
+        artistMbid: String? = null,
+        venueId: String? = null,
+    ): List<Concert>
+
+    suspend fun searchPerformers(query: String): List<SearchSuggestion.ArtistSuggestion>
+    suspend fun searchVenues(query: String): List<SearchSuggestion.VenueSuggestion>
+    suspend fun searchCities(query: String): List<CitySuggestion>
+    suspend fun getUpcomingArtistEvents(artistName: String): List<Concert>
+    suspend fun enrichSetlistWithAlbums(artistName: String, songs: List<SetlistSong>): List<SetlistSong>
+}
+package com.algodrill.concerts.domain.usecase
+
+import com.algodrill.concerts.domain.model.SetlistSong
+import com.algodrill.concerts.domain.repository.ConcertRepository
+import javax.inject.Inject
+
+class EnrichSetlistWithAlbumsUseCase @Inject constructor(
+    private val repository: ConcertRepository,
+) {
+    suspend operator fun invoke(artistName: String, songs: List<SetlistSong>): List<SetlistSong> =
+        repository.enrichSetlistWithAlbums(artistName, songs)
+}
+package com.algodrill.concerts.domain.usecase
+
+import com.algodrill.concerts.domain.model.Genre
+import javax.inject.Inject
+
+class GetGenresUseCase @Inject constructor() {
+    operator fun invoke(): List<Genre> = Genre.ALL
+}
+package com.algodrill.concerts.domain.usecase
+
+import com.algodrill.concerts.domain.model.Concert
+import com.algodrill.concerts.domain.repository.ConcertRepository
+import javax.inject.Inject
+
+class GetUpcomingArtistEventsUseCase @Inject constructor(
+    private val repository: ConcertRepository,
+) {
+    suspend operator fun invoke(artistName: String): List<Concert> =
+        repository.getUpcomingArtistEvents(artistName)
+}
+package com.algodrill.concerts.domain.usecase
+
+import com.algodrill.concerts.domain.model.SearchSuggestion
+import com.algodrill.concerts.domain.repository.ConcertRepository
+import javax.inject.Inject
+
+class SearchArtistsUseCase @Inject constructor(
+    private val repository: ConcertRepository,
+) {
+    suspend operator fun invoke(query: String): List<SearchSuggestion.ArtistSuggestion> =
+        repository.searchPerformers(query)
+}
+package com.algodrill.concerts.domain.usecase
+
+import com.algodrill.concerts.domain.model.CitySuggestion
+import com.algodrill.concerts.domain.repository.ConcertRepository
+import javax.inject.Inject
+
+class SearchCitiesUseCase @Inject constructor(
+    private val repository: ConcertRepository,
+) {
+    suspend operator fun invoke(query: String): List<CitySuggestion> =
+        repository.searchCities(query)
+}
+package com.algodrill.concerts.domain.usecase
+
+import com.algodrill.concerts.domain.model.Concert
+import com.algodrill.concerts.domain.repository.ConcertRepository
+import javax.inject.Inject
+
+class SearchEventsUseCase @Inject constructor(
+    private val repository: ConcertRepository,
+) {
+    suspend operator fun invoke(
+        venueCity: String? = null,
+        venueCountry: String? = null,
+        artistMbid: String? = null,
+        venueId: String? = null,
+    ): List<Concert> = repository.searchEvents(
+        venueCity = venueCity,
+        venueCountry = venueCountry,
+        artistMbid = artistMbid,
+        venueId = venueId,
+    )
+}
+package com.algodrill.concerts.domain.usecase
+
+import com.algodrill.concerts.domain.model.SearchSuggestion
+import com.algodrill.concerts.domain.repository.ConcertRepository
+import javax.inject.Inject
+
+class SearchVenuesUseCase @Inject constructor(
+    private val repository: ConcertRepository,
+) {
+    suspend operator fun invoke(query: String): List<SearchSuggestion.VenueSuggestion> =
+        repository.searchVenues(query)
+}
+package com.algodrill.concerts.ui
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import com.algodrill.designsystem.component.token.motion.Motion
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.rememberAsyncImagePainter
+import com.algodrill.concerts.R
+import com.algodrill.concerts.domain.model.Concert
+import com.algodrill.concerts.ui.component.ShimmerConcertCard
+import com.algodrill.designsystem.component.atom.CircleIconButton
+import com.algodrill.designsystem.component.atom.Surface
+import com.algodrill.designsystem.component.atom.Text
+import com.algodrill.designsystem.component.atom.Image
+import com.algodrill.designsystem.theme.FlowTheme
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
+
+@Composable
+fun ArtistDetailScreen(
+    onBack: () -> Unit,
+    onConcertClick: (String) -> Unit,
+    viewModel: ConcertViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val state = uiState as? ConcertUiState.Success ?: return
+
+    val screenDescription = stringResource(R.string.cd_artist_detail, state.selectedArtistName ?: "")
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(FlowTheme.radius.none),
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .animateContentSize(animationSpec = tween(Motion.MEDIUM))
+                .semantics { contentDescription = screenDescription },
+            contentPadding = PaddingValues(
+                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            ),
+        ) {
+            // Header image
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(300.dp),
+                ) {
+                    val imageDescription = stringResource(
+                        R.string.cd_artist_large_image,
+                        state.selectedArtistName ?: "",
+                    )
+                    Image(
+                        painter = rememberAsyncImagePainter(model = state.selectedArtistImageUrl),
+                        contentDescription = imageDescription,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(120.dp)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, FlowTheme.colors.surface),
+                                ),
+                            ),
+                    )
+
+                    val backDescription = stringResource(R.string.cd_back_button)
+                    CircleIconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .padding(start = FlowTheme.space.m, top = FlowTheme.space.s)
+                            .semantics { contentDescription = backDescription },
+                    ) {
+                        Text(
+                            text = "\u2190",
+                            style = FlowTheme.typography.Main.medium.bold,
+                        )
+                    }
+                }
+            }
+
+            // Artist name
+            item {
+                Text(
+                    text = state.selectedArtistName ?: "",
+                    style = FlowTheme.typography.Main.large.extraBold,
+                    modifier = Modifier.padding(
+                        horizontal = FlowTheme.space.m,
+                        vertical = FlowTheme.space.xs,
+                    ),
+                )
+            }
+
+            // Upcoming concerts section
+            item {
+                Text(
+                    text = stringResource(R.string.detail_upcoming_concerts),
+                    style = FlowTheme.typography.Main.small.semiBold,
+                    color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.high),
+                    modifier = Modifier.padding(
+                        horizontal = FlowTheme.space.m,
+                        vertical = FlowTheme.space.s,
+                    ),
+                )
+            }
+
+            if (state.isDetailLoading) {
+                items(3) {
+                    ShimmerConcertCard(
+                        modifier = Modifier.padding(horizontal = FlowTheme.space.m),
+                    )
+                }
+            } else if (state.detailConcerts.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.detail_no_upcoming_concerts),
+                        style = FlowTheme.typography.Main.small.regular,
+                        color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.medium),
+                        modifier = Modifier.padding(
+                            horizontal = FlowTheme.space.m,
+                            vertical = FlowTheme.space.s,
+                        ),
+                    )
+                }
+            } else {
+                items(state.detailConcerts, key = { "upcoming_${it.id}" }) { concert ->
+                    ArtistConcertItem(
+                        concert = concert,
+                        isPast = false,
+                        modifier = Modifier
+                            .animateItem()
+                            .clickable { onConcertClick(concert.id) },
+                    )
+                }
+            }
+
+            // Past concerts section
+            item {
+                Text(
+                    text = stringResource(R.string.detail_past_concerts),
+                    style = FlowTheme.typography.Main.small.semiBold,
+                    color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.high),
+                    modifier = Modifier.padding(
+                        horizontal = FlowTheme.space.m,
+                        vertical = FlowTheme.space.s,
+                    ),
+                )
+            }
+
+            if (state.isDetailLoading) {
+                items(3) {
+                    ShimmerConcertCard(
+                        modifier = Modifier.padding(horizontal = FlowTheme.space.m),
+                    )
+                }
+            } else if (state.detailPastConcerts.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.detail_no_past_concerts),
+                        style = FlowTheme.typography.Main.small.regular,
+                        color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.medium),
+                        modifier = Modifier.padding(
+                            horizontal = FlowTheme.space.m,
+                            vertical = FlowTheme.space.s,
+                        ),
+                    )
+                }
+            } else {
+                items(state.detailPastConcerts, key = { "past_${it.id}" }) { concert ->
+                    ArtistConcertItem(
+                        concert = concert,
+                        isPast = true,
+                        modifier = Modifier
+                            .animateItem()
+                            .clickable { onConcertClick(concert.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistConcertItem(
+    concert: Concert,
+    isPast: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val date = concert.datetime ?: LocalDate.now()
+    val day = date.dayOfMonth.toString()
+    val month = date.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()).uppercase()
+    val year = date.year.toString()
+
+    val textColor = if (isPast) FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.medium) else FlowTheme.colors.onSurface
+    val secondaryColor = if (isPast) FlowTheme.colors.onSurface.copy(alpha = 0.3f) else FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.high)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = FlowTheme.space.m, vertical = FlowTheme.space.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(FlowTheme.space.m),
+    ) {
+        // Date block on the left
+        Column(
+            modifier = Modifier.width(48.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = day,
+                style = FlowTheme.typography.Main.large.extraBold,
+                color = textColor,
+            )
+            Text(
+                text = month,
+                style = FlowTheme.typography.Main.xxxSmall.semiBold,
+                color = secondaryColor,
+            )
+            Text(
+                text = year,
+                style = FlowTheme.typography.Main.xxxSmall.regular,
+                color = secondaryColor,
+            )
+        }
+
+        // Venue info
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(FlowTheme.space.xs),
+        ) {
+            Text(
+                text = concert.venue,
+                style = FlowTheme.typography.Main.small.semiBold,
+                color = textColor,
+                maxLines = 1,
+            )
+            if (concert.city.isNotBlank()) {
+                Text(
+                    text = buildString {
+                        append(concert.city)
+                        if (concert.country.isNotBlank()) {
+                            append(", ")
+                            append(concert.country)
+                        }
+                    },
+                    style = FlowTheme.typography.Main.xSmall.regular,
+                    color = secondaryColor,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+package com.algodrill.concerts.ui
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.rememberAsyncImagePainter
+import com.algodrill.concerts.R
+import com.algodrill.concerts.domain.model.Concert
+import com.algodrill.concerts.domain.model.SetlistSong
+import com.algodrill.designsystem.theme.adaptiveValue
+import com.algodrill.designsystem.component.atom.button.Button
+import com.algodrill.designsystem.component.atom.CircleIconButton
+import com.algodrill.designsystem.component.atom.Divider
+import com.algodrill.designsystem.component.atom.Surface
+import com.algodrill.designsystem.component.atom.Text
+import com.algodrill.designsystem.component.atom.Image
+import com.algodrill.designsystem.component.token.motion.Motion
+import com.algodrill.designsystem.theme.FlowTheme
+
+@Composable
+fun ConcertDetailScreen(
+    concertId: String,
+    onBack: () -> Unit,
+    viewModel: ConcertViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val state = uiState as? ConcertUiState.Success
+    val concert = state?.allConcerts?.find { it.id == concertId }
+        ?: state?.detailConcerts?.find { it.id == concertId }
+        ?: state?.detailPastConcerts?.find { it.id == concertId }
+
+    if (concert != null) {
+        LaunchedEffect(concertId) {
+            if (concert.setlist.isNotEmpty()) {
+                viewModel.loadAlbumDistribution(concertId)
+            }
+        }
+
+        ConcertDetailContent(
+            concert = concert,
+            albumDistribution = state?.albumDistribution ?: emptyMap(),
+            isAlbumDistributionLoading = state?.isAlbumDistributionLoading ?: false,
+            onBack = onBack,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+internal fun ConcertDetailContent(
+    concert: Concert,
+    albumDistribution: Map<String, Int>,
+    isAlbumDistributionLoading: Boolean,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val screenDescription = stringResource(R.string.cd_concert_detail, concert.artistName)
+    val uriHandler = LocalUriHandler.current
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(FlowTheme.radius.none),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .animateContentSize(animationSpec = tween(Motion.MEDIUM))
+                .semantics { contentDescription = screenDescription },
+        ) {
+            // Header image with back button
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(
+                        adaptiveValue(
+                            compact = 200.dp,
+                            medium = 250.dp,
+                            expanded = 300.dp,
+                        ),
+                    ),
+            ) {
+                val imageDescription = stringResource(R.string.cd_artist_large_image, concert.artistName)
+                Image(
+                    painter = rememberAsyncImagePainter(model = concert.imageLargeUrl ?: concert.imageUrl),
+                    contentDescription = imageDescription,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                // Gradient overlay
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, FlowTheme.colors.surface),
+                            ),
+                        ),
+                )
+
+                // Back button
+                val backDescription = stringResource(R.string.cd_back_button)
+                CircleIconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(start = FlowTheme.space.m, top = FlowTheme.space.s)
+                        .semantics { contentDescription = backDescription },
+                ) {
+                    Text(
+                        text = "\u2190",
+                        style = FlowTheme.typography.Main.medium.bold,
+                    )
+                }
+            }
+
+            // Content
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = FlowTheme.space.m)
+                    .navigationBarsPadding(),
+            ) {
+                Text(
+                    text = concert.artistName,
+                    style = FlowTheme.typography.Main.large.extraBold,
+                )
+
+                Spacer(modifier = Modifier.height(FlowTheme.space.m))
+
+                // Date
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(FlowTheme.space.s),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.concert_detail_date),
+                        style = FlowTheme.typography.Main.small.semiBold,
+                        color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.high),
+                    )
+                    Text(
+                        text = concert.date,
+                        style = FlowTheme.typography.Main.small.regular,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(FlowTheme.space.xs))
+
+                // Venue
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(FlowTheme.space.s),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.concert_detail_venue),
+                        style = FlowTheme.typography.Main.small.semiBold,
+                        color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.high),
+                    )
+                    Text(
+                        text = buildString {
+                            append(concert.venue)
+                            if (concert.city.isNotBlank()) {
+                                append(", ")
+                                append(concert.city)
+                            }
+                            if (concert.region.isNotBlank()) {
+                                append(", ")
+                                append(concert.region)
+                            }
+                            if (concert.country.isNotBlank()) {
+                                append(" (")
+                                append(concert.country)
+                                append(")")
+                            }
+                        },
+                        style = FlowTheme.typography.Main.small.regular,
+                    )
+                }
+
+                // Lineup
+                if (concert.lineup.size > 1) {
+                    Spacer(modifier = Modifier.height(FlowTheme.space.xs))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(FlowTheme.space.s),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.concert_detail_lineup),
+                            style = FlowTheme.typography.Main.small.semiBold,
+                            color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.high),
+                        )
+                        Text(
+                            text = concert.lineup.joinToString(", "),
+                            style = FlowTheme.typography.Main.small.regular,
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(FlowTheme.space.l))
+
+                // Divider
+                Divider()
+
+                Spacer(modifier = Modifier.height(FlowTheme.space.l))
+
+                // Buy tickets button
+                if (concert.ticketUrl != null) {
+                    val ticketsDescription = stringResource(R.string.cd_tickets_button)
+                    Button(
+                        text = stringResource(R.string.concert_detail_tickets),
+                        onClick = { uriHandler.openUri(concert.ticketUrl) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = ticketsDescription },
+                    )
+
+                    Spacer(modifier = Modifier.height(FlowTheme.space.l))
+                }
+
+                // Setlist
+                if (concert.setlist.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.detail_setlist),
+                        style = FlowTheme.typography.Main.small.semiBold,
+                        color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.high),
+                    )
+
+                    Spacer(modifier = Modifier.height(FlowTheme.space.s))
+
+                    concert.setlist.forEachIndexed { index, song ->
+                        SetlistSongRow(index = index + 1, song = song)
+                    }
+
+                    Spacer(modifier = Modifier.height(FlowTheme.space.xl))
+                }
+
+                // Album distribution chart
+                AlbumDistributionChart(
+                    albumDistribution = albumDistribution,
+                    isLoading = isAlbumDistributionLoading,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetlistSongRow(
+    index: Int,
+    song: SetlistSong,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = FlowTheme.space.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(FlowTheme.space.s),
+    ) {
+        Text(
+            text = "$index.",
+            style = FlowTheme.typography.Main.xSmall.regular,
+            color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.medium),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = song.name,
+                style = FlowTheme.typography.Main.small.regular,
+                color = if (song.isTape) {
+                    FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.medium)
+                } else {
+                    FlowTheme.colors.onSurface
+                },
+            )
+            val subtitle = buildString {
+                if (song.isTape) append(stringResource(R.string.detail_song_tape))
+                if (song.coverArtist != null) {
+                    if (isNotEmpty()) append(" · ")
+                    append(stringResource(R.string.detail_song_cover, song.coverArtist))
+                }
+                if (song.info.isNotBlank()) {
+                    if (isNotEmpty()) append(" · ")
+                    append(song.info)
+                }
+            }
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = FlowTheme.typography.Main.xSmall.regular,
+                    color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.medium),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumDistributionChart(
+    albumDistribution: Map<String, Int>,
+    isLoading: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (!isLoading && albumDistribution.isEmpty()) return
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.detail_albums),
+            style = FlowTheme.typography.Main.small.semiBold,
+            color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.high),
+        )
+
+        Spacer(modifier = Modifier.height(FlowTheme.space.s))
+
+        if (isLoading) {
+            repeat(3) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = FlowTheme.space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(80.dp)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(FlowTheme.radius.xs))
+                            .background(FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.subtle)),
+                    )
+                    Spacer(modifier = Modifier.width(FlowTheme.space.s))
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(20.dp)
+                            .clip(RoundedCornerShape(FlowTheme.radius.xs))
+                            .background(FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.subtle)),
+                    )
+                }
+            }
+        } else {
+            val maxCount = albumDistribution.values.maxOrNull() ?: 1
+            albumDistribution.forEach { (album, count) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = FlowTheme.space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = album,
+                        style = FlowTheme.typography.Main.xSmall.regular,
+                        modifier = Modifier.width(100.dp),
+                        maxLines = 1,
+                    )
+                    Spacer(modifier = Modifier.width(FlowTheme.space.s))
+                    Box(modifier = Modifier.weight(1f)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fraction = count.toFloat() / maxCount)
+                                .height(20.dp)
+                                .clip(RoundedCornerShape(FlowTheme.radius.xs))
+                                .background(FlowTheme.colors.primary),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(FlowTheme.space.s))
+                    Text(
+                        text = count.toString(),
+                        style = FlowTheme.typography.Main.xSmall.semiBold,
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(FlowTheme.space.xl))
+    }
+}
+package com.algodrill.concerts.ui
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.rememberAsyncImagePainter
+import com.algodrill.concerts.R
+import com.algodrill.concerts.domain.model.CitySuggestion
+import com.algodrill.concerts.domain.model.Concert
+import com.algodrill.concerts.domain.model.Genre
+import com.algodrill.concerts.domain.model.SearchSuggestion
+import com.algodrill.concerts.ui.component.ShimmerConcertCard
+import com.algodrill.designsystem.component.atom.Icon
+import com.algodrill.designsystem.component.atom.Image
+import com.algodrill.designsystem.component.atom.Surface
+import com.algodrill.designsystem.component.atom.Text
+import com.algodrill.designsystem.component.atom.chip.FilterChip
+import com.algodrill.designsystem.component.atom.textbutton.TextButton
+import com.algodrill.designsystem.component.molecule.ConcertCard
+import com.algodrill.designsystem.component.molecule.SearchBar
+import com.algodrill.designsystem.component.molecule.SuggestionItem
+import com.algodrill.designsystem.component.organism.EmptyView
+import com.algodrill.designsystem.component.organism.ErrorView
+import com.algodrill.designsystem.component.token.icon.Icons
+import com.algodrill.designsystem.component.token.icon.filled.Close
+import com.algodrill.designsystem.component.token.icon.filled.MapPin
+import com.algodrill.designsystem.component.token.icon.filled.Settings
+import com.algodrill.designsystem.component.token.icon.outlined.MagnifyingGlass
+import com.algodrill.designsystem.component.token.motion.Motion
+import com.algodrill.designsystem.theme.FlowTheme
+
+@Composable
+fun ConcertListScreen(
+    onSettingsClick: () -> Unit = {},
+    onConcertClick: (String) -> Unit = {},
+    onArtistClick: (String, String, String?) -> Unit = { _, _, _ -> },
+    onVenueClick: (String, String, String, Double, Double) -> Unit = { _, _, _, _, _ -> },
+    onEventClick: (String) -> Unit = {},
+    onSeeAllArtists: () -> Unit = {},
+    onSeeAllVenues: () -> Unit = {},
+    onSeeAllEvents: () -> Unit = {},
+    viewModel: ConcertViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    ConcertListContent(
+        uiState = uiState,
+        onRetry = viewModel::loadConcerts,
+        onSettingsClick = onSettingsClick,
+        onConcertClick = onConcertClick,
+        onGenreSelected = viewModel::onGenreSelected,
+        onSearchQueryChanged = viewModel::onSearchQueryChanged,
+        onArtistSuggestionSelected = viewModel::onArtistSuggestionSelected,
+        onVenueSuggestionSelected = viewModel::onVenueSuggestionSelected,
+        onClearSearch = viewModel::onClearSearch,
+        onLocationQueryChanged = viewModel::onLocationQueryChanged,
+        onCitySuggestionSelected = viewModel::onCitySuggestionSelected,
+        onToggleLocationExpanded = viewModel::onToggleLocationExpanded,
+        onToggleGenreExpanded = viewModel::onToggleGenreExpanded,
+        onClearLocation = viewModel::onClearLocation,
+        onArtistClick = onArtistClick,
+        onVenueClick = onVenueClick,
+        onEventClick = onEventClick,
+        onSeeAllArtists = onSeeAllArtists,
+        onSeeAllVenues = onSeeAllVenues,
+        onSeeAllEvents = onSeeAllEvents,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun ConcertListContent(
+    uiState: ConcertUiState,
+    onRetry: () -> Unit,
+    onSettingsClick: () -> Unit = {},
+    onConcertClick: (String) -> Unit = {},
+    onGenreSelected: (Genre?) -> Unit = {},
+    onSearchQueryChanged: (String) -> Unit = {},
+    onArtistSuggestionSelected: (String, String) -> Unit = { _, _ -> },
+    onVenueSuggestionSelected: (String, String) -> Unit = { _, _ -> },
+    onClearSearch: () -> Unit = {},
+    onLocationQueryChanged: (String) -> Unit = {},
+    onCitySuggestionSelected: (CitySuggestion) -> Unit = {},
+    onToggleLocationExpanded: () -> Unit = {},
+    onToggleGenreExpanded: () -> Unit = {},
+    onClearLocation: () -> Unit = {},
+    onArtistClick: (String, String, String?) -> Unit = { _, _, _ -> },
+    onVenueClick: (String, String, String, Double, Double) -> Unit = { _, _, _, _, _ -> },
+    onEventClick: (String) -> Unit = {},
+    onSeeAllArtists: () -> Unit = {},
+    onSeeAllVenues: () -> Unit = {},
+    onSeeAllEvents: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(FlowTheme.radius.none),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(
+                        start = FlowTheme.space.m,
+                        top = FlowTheme.space.l,
+                        end = FlowTheme.space.m,
+                        bottom = FlowTheme.space.s,
+                    ),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.concerts_title),
+                    style = FlowTheme.typography.Main.large.extraBold,
+                )
+                Icon(
+                    imageVector = Icons.Filled.Settings,
+                    contentDescription = stringResource(R.string.cd_settings_button),
+                    tint = FlowTheme.colors.onSurface,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clickable(onClick = onSettingsClick),
+                )
+            }
+
+            if (uiState is ConcertUiState.Success) {
+                SearchSection(
+                    query = uiState.searchQuery,
+                    suggestions = uiState.searchSuggestions,
+                    isDropdownVisible = uiState.isSearchDropdownVisible,
+                    onQueryChanged = onSearchQueryChanged,
+                    onArtistSuggestionSelected = onArtistSuggestionSelected,
+                    onVenueSuggestionSelected = onVenueSuggestionSelected,
+                    onClear = onClearSearch,
+                    onArtistClick = onArtistClick,
+                    onVenueClick = onVenueClick,
+                    onEventClick = onEventClick,
+                    hasMoreArtists = uiState.allArtistSuggestions.size > 5,
+                    hasMoreVenues = uiState.allVenueSuggestions.size > 5,
+                    hasMoreEvents = uiState.allEventSuggestions.size > 5,
+                    onSeeAllArtists = onSeeAllArtists,
+                    onSeeAllVenues = onSeeAllVenues,
+                    onSeeAllEvents = onSeeAllEvents,
+                )
+
+                FilterChipsRow(
+                    isLocationExpanded = uiState.isLocationExpanded,
+                    isGenreExpanded = uiState.isGenreExpanded,
+                    selectedGenre = uiState.selectedGenre,
+                    onToggleLocationExpanded = onToggleLocationExpanded,
+                    onToggleGenreExpanded = onToggleGenreExpanded,
+                )
+
+                AnimatedVisibility(visible = uiState.isLocationExpanded) {
+                    LocationFilterSection(
+                        locationQuery = uiState.locationQuery,
+                        citySuggestions = uiState.citySuggestions,
+                        isCityDropdownVisible = uiState.isCityDropdownVisible,
+                        onLocationQueryChanged = onLocationQueryChanged,
+                        onCitySuggestionSelected = onCitySuggestionSelected,
+                        onClearLocation = onClearLocation,
+                    )
+                }
+
+                AnimatedVisibility(visible = uiState.isGenreExpanded) {
+                    GenreFilterSection(
+                        genres = uiState.genres,
+                        selectedGenre = uiState.selectedGenre,
+                        onGenreSelected = onGenreSelected,
+                    )
+                }
+            }
+
+            val contentKey = when (uiState) {
+                is ConcertUiState.Loading -> "loading"
+                is ConcertUiState.Success -> when {
+                    uiState.isLoadingEvents -> "loading"
+                    uiState.concerts.isEmpty() -> "empty"
+                    else -> "success"
+                }
+
+                is ConcertUiState.Error -> "error"
+            }
+
+            AnimatedContent(
+                targetState = contentKey,
+                transitionSpec = {
+                    fadeIn(tween(Motion.MEDIUM)) togetherWith fadeOut(tween(Motion.MEDIUM))
+                },
+                label = "content-crossfade",
+            ) { state ->
+                when (state) {
+                    "loading" -> LoadingContent()
+                    "empty" -> EmptyContent()
+                    "success" -> {
+                        val successState = uiState as? ConcertUiState.Success
+                        if (successState != null) {
+                            SuccessContent(
+                                concerts = successState.concerts,
+                                onConcertClick = onConcertClick,
+                            )
+                        }
+                    }
+
+                    "error" -> {
+                        val errorState = uiState as? ConcertUiState.Error
+                        if (errorState != null) {
+                            ErrorContent(
+                                message = errorState.message,
+                                onRetry = onRetry,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterChipsRow(
+    isLocationExpanded: Boolean,
+    isGenreExpanded: Boolean,
+    selectedGenre: Genre?,
+    onToggleLocationExpanded: () -> Unit,
+    onToggleGenreExpanded: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.padding(horizontal = FlowTheme.space.m, vertical = FlowTheme.space.xs),
+        horizontalArrangement = Arrangement.spacedBy(FlowTheme.space.s),
+    ) {
+        FilterChip(
+            text = stringResource(R.string.filter_location_label),
+            selected = isLocationExpanded,
+            onClick = onToggleLocationExpanded,
+        )
+        FilterChip(
+            text = if (selectedGenre != null) selectedGenre.name else stringResource(R.string.filter_genre_label),
+            selected = isGenreExpanded,
+            onClick = onToggleGenreExpanded,
+        )
+    }
+}
+
+
+@Composable
+private fun LocationFilterSection(
+    locationQuery: String,
+    citySuggestions: List<CitySuggestion>,
+    isCityDropdownVisible: Boolean,
+    onLocationQueryChanged: (String) -> Unit,
+    onCitySuggestionSelected: (CitySuggestion) -> Unit,
+    onClearLocation: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val locationDescription = stringResource(R.string.cd_apply_location_filter)
+
+    Column(
+        modifier = modifier.padding(horizontal = FlowTheme.space.m, vertical = FlowTheme.space.s),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = locationDescription },
+            shape = RoundedCornerShape(FlowTheme.radius.l),
+            color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.subtle),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = FlowTheme.space.m, vertical = FlowTheme.space.s),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(FlowTheme.space.s),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.MagnifyingGlass,
+                    contentDescription = null,
+                    tint = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.medium),
+                    modifier = Modifier.size(20.dp),
+                )
+                BasicTextField(
+                    value = locationQuery,
+                    onValueChange = onLocationQueryChanged,
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    textStyle = FlowTheme.typography.Main.small.regular.copy(
+                        color = FlowTheme.colors.onSurface,
+                    ),
+                    cursorBrush = SolidColor(FlowTheme.colors.primary),
+                    decorationBox = { innerTextField ->
+                        Box {
+                            if (locationQuery.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.filter_location_city),
+                                    style = FlowTheme.typography.Main.small.regular,
+                                    color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.medium),
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
+                )
+                if (locationQuery.isNotEmpty()) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.cd_clear_search),
+                        tint = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.medium),
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clickable { onClearLocation() },
+                    )
+                }
+            }
+        }
+
+        if (isCityDropdownVisible) {
+            Surface(
+                shape = RoundedCornerShape(FlowTheme.radius.m),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 200.dp)
+                    .padding(top = FlowTheme.space.xs),
+            ) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    citySuggestions.forEach { city ->
+                        Text(
+                            text = city.displayName,
+                            style = FlowTheme.typography.Main.small.regular,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onCitySuggestionSelected(city)
+                                    keyboardController?.hide()
+                                }
+                                .padding(horizontal = FlowTheme.space.m, vertical = FlowTheme.space.s),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenreFilterSection(
+    genres: List<Genre>,
+    selectedGenre: Genre?,
+    onGenreSelected: (Genre?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val filterDescription = stringResource(R.string.cd_genre_filter)
+
+    Column(
+        modifier = modifier.padding(horizontal = FlowTheme.space.m, vertical = FlowTheme.space.s),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(FlowTheme.radius.m),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = filterDescription },
+        ) {
+            Column {
+                Text(
+                    text = stringResource(R.string.genre_all),
+                    style = FlowTheme.typography.Main.small.regular,
+                    color = if (selectedGenre == null) FlowTheme.colors.primary else FlowTheme.colors.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onGenreSelected(null) }
+                        .padding(horizontal = FlowTheme.space.m, vertical = FlowTheme.space.s),
+                )
+                genres.forEach { genre ->
+                    Text(
+                        text = genre.name,
+                        style = FlowTheme.typography.Main.small.regular,
+                        color = if (selectedGenre?.id == genre.id) FlowTheme.colors.primary else FlowTheme.colors.onSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onGenreSelected(genre) }
+                            .padding(horizontal = FlowTheme.space.m, vertical = FlowTheme.space.s),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchSection(
+    query: String,
+    suggestions: List<SearchSuggestion>,
+    isDropdownVisible: Boolean,
+    onQueryChanged: (String) -> Unit,
+    onArtistSuggestionSelected: (String, String) -> Unit,
+    onVenueSuggestionSelected: (String, String) -> Unit,
+    onClear: () -> Unit,
+    onArtistClick: (String, String, String?) -> Unit,
+    onVenueClick: (String, String, String, Double, Double) -> Unit,
+    onEventClick: (String) -> Unit,
+    hasMoreArtists: Boolean,
+    hasMoreVenues: Boolean,
+    hasMoreEvents: Boolean,
+    onSeeAllArtists: () -> Unit,
+    onSeeAllVenues: () -> Unit,
+    onSeeAllEvents: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    val artists = suggestions.filterIsInstance<SearchSuggestion.ArtistSuggestion>()
+    val venues = suggestions.filterIsInstance<SearchSuggestion.VenueSuggestion>()
+    val events = suggestions.filterIsInstance<SearchSuggestion.EventSuggestion>()
+
+    SearchBar(
+        query = query,
+        onQueryChanged = onQueryChanged,
+        onClear = onClear,
+        placeholder = stringResource(R.string.search_placeholder),
+        isDropdownVisible = isDropdownVisible,
+        modifier = modifier.padding(horizontal = FlowTheme.space.m, vertical = FlowTheme.space.s),
+    ) {
+        if (artists.isNotEmpty()) {
+            SuggestionSectionHeader(stringResource(R.string.search_section_artists))
+            artists.forEach { suggestion ->
+                SuggestionItem(
+                    leadingContent = {
+                        Image(
+                            painter = rememberAsyncImagePainter(model = suggestion.imageUrl),
+                            contentDescription = stringResource(R.string.cd_artist_suggestion_image, suggestion.displayName),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    },
+                    text = suggestion.displayName,
+                    onClick = {
+                        onArtistClick(suggestion.artistMbid, suggestion.artistName, suggestion.imageUrl)
+                        keyboardController?.hide()
+                    },
+                )
+            }
+            if (hasMoreArtists) {
+                TextButton(
+                    text = stringResource(R.string.search_see_all_artists),
+                    onClick = {
+                        onSeeAllArtists()
+                        keyboardController?.hide()
+                    },
+                )
+            }
+        }
+
+        if (venues.isNotEmpty()) {
+            SuggestionSectionHeader(stringResource(R.string.search_section_venues))
+            venues.forEach { suggestion ->
+                SuggestionItem(
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Filled.MapPin,
+                            contentDescription = stringResource(R.string.cd_venue_location),
+                            tint = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.high),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    text = suggestion.displayName,
+                    onClick = {
+                        onVenueClick(
+                            suggestion.venueId,
+                            suggestion.venueName,
+                            suggestion.city,
+                            suggestion.lat,
+                            suggestion.lng,
+                        )
+                        keyboardController?.hide()
+                    },
+                )
+            }
+            if (hasMoreVenues) {
+                TextButton(
+                    text = stringResource(R.string.search_see_all_venues),
+                    onClick = {
+                        onSeeAllVenues()
+                        keyboardController?.hide()
+                    },
+                )
+            }
+        }
+
+        if (events.isNotEmpty()) {
+            SuggestionSectionHeader(stringResource(R.string.search_section_events))
+            events.forEach { suggestion ->
+                SuggestionItem(
+                    leadingContent = {
+                        Image(
+                            painter = rememberAsyncImagePainter(model = suggestion.imageUrl),
+                            contentDescription = stringResource(R.string.cd_event_suggestion_image, suggestion.displayName),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    },
+                    text = suggestion.displayName,
+                    onClick = {
+                        onEventClick(suggestion.eventId)
+                        keyboardController?.hide()
+                    },
+                )
+            }
+            if (hasMoreEvents) {
+                TextButton(
+                    text = stringResource(R.string.search_see_all_events),
+                    onClick = {
+                        onSeeAllEvents()
+                        keyboardController?.hide()
+                    },
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun SuggestionSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = title,
+        style = FlowTheme.typography.Main.small.semiBold,
+        color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.high),
+        modifier = modifier.padding(
+            horizontal = FlowTheme.space.m,
+            vertical = FlowTheme.space.xs,
+        ),
+    )
+}
+
+@Composable
+private fun LoadingContent(modifier: Modifier = Modifier) {
+    val loadingDescription = stringResource(R.string.cd_concerts_loading)
+    Column(
+        modifier = modifier
+            .padding(horizontal = FlowTheme.space.m)
+            .navigationBarsPadding()
+            .semantics { contentDescription = loadingDescription },
+        verticalArrangement = Arrangement.spacedBy(FlowTheme.space.s),
+    ) {
+        repeat(5) {
+            ShimmerConcertCard()
+        }
+    }
+}
+
+@Composable
+private fun EmptyContent(modifier: Modifier = Modifier) {
+    EmptyView(
+        message = stringResource(R.string.concerts_no_results),
+        modifier = modifier.navigationBarsPadding(),
+    )
+}
+
+@Composable
+private fun SuccessContent(
+    concerts: List<Concert>,
+    onConcertClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listDescription = stringResource(R.string.cd_concert_list)
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    LazyColumn(
+        modifier = modifier.semantics { contentDescription = listDescription },
+        contentPadding = PaddingValues(
+            start = FlowTheme.space.m,
+            end = FlowTheme.space.m,
+            bottom = navBarBottom,
+        ),
+        verticalArrangement = Arrangement.spacedBy(FlowTheme.space.s),
+    ) {
+        items(concerts, key = { it.id }) { concert ->
+            val isPast = concert.datetime?.isBefore(java.time.LocalDate.now()) == true
+            ConcertCard(
+                artistName = concert.artistName,
+                datetime = concert.datetime ?: java.time.LocalDate.now(),
+                venue = buildString {
+                    append(concert.venue)
+                    if (concert.city.isNotBlank()) {
+                        append(", ")
+                        append(concert.city)
+                    }
+                },
+                artistImage = rememberAsyncImagePainter(model = concert.imageUrl),
+                isPast = isPast,
+                modifier = Modifier
+                    .animateItem()
+                    .clickable { onConcertClick(concert.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ErrorContent(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ErrorView(
+        title = stringResource(R.string.concerts_error_title),
+        message = message,
+        retryText = stringResource(R.string.concerts_retry),
+        onRetry = onRetry,
+        modifier = modifier.navigationBarsPadding(),
+    )
+}
+package com.algodrill.concerts.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.algodrill.navigation.FlowNavTransitions
+
+object ConcertRoute {
+    const val LIST = "concert_list"
+    const val DETAIL = "concert_detail/{concertId}"
+    const val ARTIST_DETAIL = "artist_detail/{artistMbid}"
+    const val VENUE_DETAIL = "venue_detail/{venueId}"
+    const val SEE_ALL_ARTISTS = "see_all_artists"
+    const val SEE_ALL_VENUES = "see_all_venues"
+    const val SEE_ALL_EVENTS = "see_all_events"
+
+    fun detail(concertId: String) = "concert_detail/$concertId"
+    fun artistDetail(artistMbid: String) = "artist_detail/$artistMbid"
+    fun venueDetail(venueId: String) = "venue_detail/$venueId"
+}
+
+@Composable
+fun ConcertNavHost(
+    onSettingsClick: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val navController = rememberNavController()
+    val viewModel: ConcertViewModel = hiltViewModel()
+    NavHost(
+        navController = navController,
+        startDestination = ConcertRoute.LIST,
+        modifier = modifier,
+        enterTransition = { FlowNavTransitions.enterTransition },
+        exitTransition = { FlowNavTransitions.exitTransition },
+        popEnterTransition = { FlowNavTransitions.popEnterTransition },
+        popExitTransition = { FlowNavTransitions.popExitTransition },
+    ) {
+        composable(ConcertRoute.LIST) {
+            ConcertListScreen(
+                onSettingsClick = onSettingsClick,
+                onConcertClick = { concertId -> navController.navigate(ConcertRoute.detail(concertId)) },
+                onArtistClick = { mbid, name, imageUrl ->
+                    viewModel.onNavigateToArtistDetail(mbid, name, imageUrl)
+                    navController.navigate(ConcertRoute.artistDetail(mbid))
+                },
+                onVenueClick = { venueId, name, city, lat, lng ->
+                    viewModel.onNavigateToVenueDetail(venueId, name, city, lat, lng)
+                    navController.navigate(ConcertRoute.venueDetail(venueId))
+                },
+                onEventClick = { eventId -> navController.navigate(ConcertRoute.detail(eventId)) },
+                onSeeAllArtists = { navController.navigate(ConcertRoute.SEE_ALL_ARTISTS) },
+                onSeeAllVenues = { navController.navigate(ConcertRoute.SEE_ALL_VENUES) },
+                onSeeAllEvents = { navController.navigate(ConcertRoute.SEE_ALL_EVENTS) },
+                viewModel = viewModel,
+            )
+        }
+        composable(ConcertRoute.DETAIL) { backStackEntry ->
+            val concertId = backStackEntry.arguments?.getString("concertId") ?: return@composable
+            ConcertDetailScreen(
+                concertId = concertId,
+                onBack = { navController.popBackStack() },
+                viewModel = viewModel,
+            )
+        }
+        composable(ConcertRoute.ARTIST_DETAIL) {
+            ArtistDetailScreen(
+                onBack = { navController.popBackStack() },
+                onConcertClick = { concertId -> navController.navigate(ConcertRoute.detail(concertId)) },
+                viewModel = viewModel,
+            )
+        }
+        composable(ConcertRoute.VENUE_DETAIL) {
+            VenueDetailScreen(
+                onBack = { navController.popBackStack() },
+                onConcertClick = { concertId -> navController.navigate(ConcertRoute.detail(concertId)) },
+                viewModel = viewModel,
+            )
+        }
+        composable(ConcertRoute.SEE_ALL_ARTISTS) {
+            SeeAllArtistsScreen(
+                onBack = { navController.popBackStack() },
+                onArtistClick = { mbid, name, imageUrl ->
+                    viewModel.onNavigateToArtistDetail(mbid, name, imageUrl)
+                    navController.navigate(ConcertRoute.artistDetail(mbid))
+                },
+                viewModel = viewModel,
+            )
+        }
+        composable(ConcertRoute.SEE_ALL_VENUES) {
+            SeeAllVenuesScreen(
+                onBack = { navController.popBackStack() },
+                onVenueClick = { venueId, name, city, lat, lng ->
+                    viewModel.onNavigateToVenueDetail(venueId, name, city, lat, lng)
+                    navController.navigate(ConcertRoute.venueDetail(venueId))
+                },
+                viewModel = viewModel,
+            )
+        }
+        composable(ConcertRoute.SEE_ALL_EVENTS) {
+            SeeAllEventsScreen(
+                onBack = { navController.popBackStack() },
+                onEventClick = { eventId -> navController.navigate(ConcertRoute.detail(eventId)) },
+                viewModel = viewModel,
+            )
+        }
+    }
+}
+package com.algodrill.concerts.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.algodrill.concerts.data.FilterPreferences
+import com.algodrill.concerts.domain.model.CitySuggestion
+import com.algodrill.concerts.domain.model.Concert
+import com.algodrill.concerts.domain.model.Genre
+import com.algodrill.concerts.domain.model.LocationFilter
+import com.algodrill.concerts.domain.model.SearchSuggestion
+import com.algodrill.concerts.domain.usecase.EnrichSetlistWithAlbumsUseCase
+import com.algodrill.concerts.domain.usecase.GetGenresUseCase
+import com.algodrill.concerts.domain.usecase.GetUpcomingArtistEventsUseCase
+import com.algodrill.concerts.domain.usecase.SearchArtistsUseCase
+import com.algodrill.concerts.domain.usecase.SearchCitiesUseCase
+import com.algodrill.concerts.domain.usecase.SearchEventsUseCase
+import com.algodrill.concerts.domain.usecase.SearchVenuesUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import javax.inject.Inject
+
+sealed interface ConcertUiState {
+    data object Loading : ConcertUiState
+    data class Success(
+        val concerts: List<Concert>,
+        val allConcerts: List<Concert>,
+        val genres: List<Genre>,
+        val selectedGenre: Genre?,
+        val searchQuery: String,
+        val searchSuggestions: List<SearchSuggestion>,
+        val isSearchDropdownVisible: Boolean,
+        val isLoadingEvents: Boolean,
+        val locationFilter: LocationFilter,
+        val locationQuery: String,
+        val citySuggestions: List<CitySuggestion>,
+        val isCityDropdownVisible: Boolean,
+        val isLocationExpanded: Boolean,
+        val isGenreExpanded: Boolean = false,
+        val activeArtistMbid: String? = null,
+        val activeVenueId: String? = null,
+        val allArtistSuggestions: List<SearchSuggestion.ArtistSuggestion> = emptyList(),
+        val allVenueSuggestions: List<SearchSuggestion.VenueSuggestion> = emptyList(),
+        val allEventSuggestions: List<SearchSuggestion.EventSuggestion> = emptyList(),
+        val detailConcerts: List<Concert> = emptyList(),
+        val detailPastConcerts: List<Concert> = emptyList(),
+        val isDetailLoading: Boolean = false,
+        val selectedArtistName: String? = null,
+        val selectedArtistImageUrl: String? = null,
+        val selectedVenueName: String? = null,
+        val selectedVenueCity: String? = null,
+        val selectedVenueLat: Double = 0.0,
+        val selectedVenueLng: Double = 0.0,
+        val albumDistribution: Map<String, Int> = emptyMap(),
+        val isAlbumDistributionLoading: Boolean = false,
+    ) : ConcertUiState
+    data class Error(val message: String) : ConcertUiState
+}
+
+@OptIn(FlowPreview::class)
+@HiltViewModel
+class ConcertViewModel @Inject constructor(
+    private val getGenresUseCase: GetGenresUseCase,
+    private val searchEventsUseCase: SearchEventsUseCase,
+    private val searchArtistsUseCase: SearchArtistsUseCase,
+    private val searchVenuesUseCase: SearchVenuesUseCase,
+    private val searchCitiesUseCase: SearchCitiesUseCase,
+    private val getUpcomingArtistEventsUseCase: GetUpcomingArtistEventsUseCase,
+    private val enrichSetlistWithAlbumsUseCase: EnrichSetlistWithAlbumsUseCase,
+    private val filterPreferences: FilterPreferences,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow<ConcertUiState>(ConcertUiState.Loading)
+    val uiState: StateFlow<ConcertUiState> = _uiState.asStateFlow()
+
+    private val searchQueryFlow = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private val locationQueryFlow = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private var activeJob: Job? = null
+
+    init {
+        observeSearchQuery()
+        observeLocationQuery()
+        loadConcerts()
+    }
+
+    private fun observeSearchQuery() {
+        viewModelScope.launch {
+            searchQueryFlow
+                .debounce(500)
+                .collect { query ->
+                    if (query.length < 3) return@collect
+                    performSearch(query)
+                }
+        }
+    }
+
+    private fun observeLocationQuery() {
+        viewModelScope.launch {
+            locationQueryFlow
+                .debounce(300)
+                .collect { query ->
+                    if (query.isBlank()) return@collect
+                    performCitySearch(query)
+                }
+        }
+    }
+
+    private suspend fun performSearch(query: String) {
+        val current = _uiState.value as? ConcertUiState.Success ?: return
+        try {
+            val artists = try { searchArtistsUseCase(query) } catch (_: Exception) { emptyList() }
+            val venues = try { searchVenuesUseCase(query) } catch (_: Exception) { emptyList() }
+
+            val events = current.allConcerts
+                .filter { it.artistName.contains(query, ignoreCase = true) || it.venue.contains(query, ignoreCase = true) }
+                .map { SearchSuggestion.EventSuggestion(it.artistName, it.id, imageUrl = it.imageUrl) }
+                .distinctBy { it.displayName }
+
+            val suggestions = buildList<SearchSuggestion> {
+                addAll(artists.take(5))
+                addAll(venues.take(5))
+                addAll(events.take(5))
+            }
+
+            val updated = _uiState.value as? ConcertUiState.Success ?: return
+            if (updated.searchQuery != query) return
+            _uiState.value = updated.copy(
+                searchSuggestions = suggestions,
+                isSearchDropdownVisible = suggestions.isNotEmpty(),
+                allArtistSuggestions = artists,
+                allVenueSuggestions = venues,
+                allEventSuggestions = events,
+            )
+        } catch (_: Exception) { }
+    }
+
+    private suspend fun performCitySearch(query: String) {
+        try {
+            val cities = searchCitiesUseCase(query)
+            val updated = _uiState.value as? ConcertUiState.Success ?: return
+            if (updated.locationQuery != query) return
+            _uiState.value = updated.copy(
+                citySuggestions = cities,
+                isCityDropdownVisible = cities.isNotEmpty(),
+            )
+        } catch (_: Exception) { }
+    }
+
+    fun loadConcerts() {
+        viewModelScope.launch {
+            _uiState.value = ConcertUiState.Loading
+            try {
+                val genres = getGenresUseCase()
+                val locationFilter = filterPreferences.locationFilter.first()
+                val savedGenre = filterPreferences.selectedGenre.first()
+                _uiState.value = ConcertUiState.Success(
+                    concerts = emptyList(),
+                    allConcerts = emptyList(),
+                    genres = genres,
+                    selectedGenre = savedGenre,
+                    searchQuery = "",
+                    searchSuggestions = emptyList(),
+                    isSearchDropdownVisible = false,
+                    isLoadingEvents = true,
+                    locationFilter = locationFilter,
+                    locationQuery = locationFilter.displayName,
+                    citySuggestions = emptyList(),
+                    isCityDropdownVisible = false,
+                    isLocationExpanded = false,
+                )
+                val events = searchEventsUseCase(
+                    venueCity = locationFilter.city,
+                    venueCountry = locationFilter.country,
+                )
+                _uiState.value = (_uiState.value as? ConcertUiState.Success)?.copy(
+                    concerts = applyClientFilters(events, savedGenre),
+                    allConcerts = events,
+                    isLoadingEvents = false,
+                ) ?: return@launch
+            } catch (e: Exception) {
+                _uiState.value = ConcertUiState.Error(e.message ?: "Unknown error")
+            }
+        }
+    }
+
+    fun onSearchQueryChanged(query: String) {
+        val current = _uiState.value as? ConcertUiState.Success ?: return
+        _uiState.value = current.copy(searchQuery = query)
+        if (query.isBlank()) {
+            _uiState.value = (_uiState.value as? ConcertUiState.Success)?.copy(
+                searchSuggestions = emptyList(),
+                isSearchDropdownVisible = false,
+            ) ?: return
+            return
+        }
+        searchQueryFlow.tryEmit(query)
+    }
+
+    fun onArtistSuggestionSelected(artistMbid: String, artistName: String) {
+        activeJob?.cancel()
+        activeJob = viewModelScope.launch {
+            val current = _uiState.value as? ConcertUiState.Success ?: return@launch
+            _uiState.value = current.copy(
+                searchQuery = artistName,
+                searchSuggestions = emptyList(),
+                isSearchDropdownVisible = false,
+                isLoadingEvents = true,
+                activeArtistMbid = artistMbid,
+                activeVenueId = null,
+            )
+            try {
+                val events = searchEventsUseCase(
+                    artistMbid = artistMbid,
+                )
+                val updated = _uiState.value as? ConcertUiState.Success ?: return@launch
+                _uiState.value = updated.copy(
+                    allConcerts = events,
+                    concerts = applyClientFilters(events, updated.selectedGenre),
+                    isLoadingEvents = false,
+                )
+            } catch (_: Exception) {
+                val updated = _uiState.value as? ConcertUiState.Success ?: return@launch
+                _uiState.value = updated.copy(isLoadingEvents = false)
+            }
+        }
+    }
+
+    fun onVenueSuggestionSelected(venueId: String, venueName: String) {
+        activeJob?.cancel()
+        activeJob = viewModelScope.launch {
+            val current = _uiState.value as? ConcertUiState.Success ?: return@launch
+            _uiState.value = current.copy(
+                searchQuery = venueName,
+                searchSuggestions = emptyList(),
+                isSearchDropdownVisible = false,
+                isLoadingEvents = true,
+                activeVenueId = venueId,
+                activeArtistMbid = null,
+            )
+            try {
+                val events = searchEventsUseCase(
+                    venueId = venueId,
+                )
+                val updated = _uiState.value as? ConcertUiState.Success ?: return@launch
+                _uiState.value = updated.copy(
+                    allConcerts = events,
+                    concerts = applyClientFilters(events, updated.selectedGenre),
+                    isLoadingEvents = false,
+                )
+            } catch (_: Exception) {
+                val updated = _uiState.value as? ConcertUiState.Success ?: return@launch
+                _uiState.value = updated.copy(isLoadingEvents = false)
+            }
+        }
+    }
+
+    fun onClearSearch() {
+        activeJob?.cancel()
+        activeJob = viewModelScope.launch {
+            val current = _uiState.value as? ConcertUiState.Success ?: return@launch
+            _uiState.value = current.copy(
+                searchQuery = "",
+                searchSuggestions = emptyList(),
+                isSearchDropdownVisible = false,
+                isLoadingEvents = true,
+                activeArtistMbid = null,
+                activeVenueId = null,
+            )
+            fetchEventsByLocation()
+        }
+    }
+
+    fun onGenreSelected(genre: Genre?) {
+        val current = _uiState.value as? ConcertUiState.Success ?: return
+        _uiState.value = current.copy(
+            selectedGenre = genre,
+            concerts = applyClientFilters(current.allConcerts, genre),
+            isGenreExpanded = false,
+        )
+        viewModelScope.launch { filterPreferences.setSelectedGenre(genre) }
+    }
+
+    fun onLocationQueryChanged(query: String) {
+        val current = _uiState.value as? ConcertUiState.Success ?: return
+        _uiState.value = current.copy(locationQuery = query)
+        if (query.isBlank()) {
+            _uiState.value = (_uiState.value as? ConcertUiState.Success)?.copy(
+                citySuggestions = emptyList(),
+                isCityDropdownVisible = false,
+            ) ?: return
+            return
+        }
+        locationQueryFlow.tryEmit(query)
+    }
+
+    fun onCitySuggestionSelected(city: CitySuggestion) {
+        val current = _uiState.value as? ConcertUiState.Success ?: return
+        val filter = LocationFilter(
+            city = city.cityName,
+            country = city.countryCode,
+            displayName = city.displayName,
+        )
+        _uiState.value = current.copy(
+            locationFilter = filter,
+            locationQuery = city.displayName,
+            citySuggestions = emptyList(),
+            isCityDropdownVisible = false,
+            activeArtistMbid = null,
+            activeVenueId = null,
+            searchQuery = "",
+        )
+        viewModelScope.launch { filterPreferences.setLocationFilter(filter) }
+        reloadEvents()
+    }
+
+    fun onToggleLocationExpanded() {
+        val current = _uiState.value as? ConcertUiState.Success ?: return
+        _uiState.value = current.copy(isLocationExpanded = !current.isLocationExpanded)
+    }
+
+    fun onToggleGenreExpanded() {
+        val current = _uiState.value as? ConcertUiState.Success ?: return
+        _uiState.value = current.copy(isGenreExpanded = !current.isGenreExpanded)
+    }
+
+    fun onClearLocation() {
+        val current = _uiState.value as? ConcertUiState.Success ?: return
+        _uiState.value = current.copy(
+            locationQuery = "",
+            citySuggestions = emptyList(),
+            isCityDropdownVisible = false,
+        )
+    }
+
+    private fun reloadEvents() {
+        activeJob?.cancel()
+        activeJob = viewModelScope.launch {
+            val current = _uiState.value as? ConcertUiState.Success ?: return@launch
+            _uiState.value = current.copy(isLoadingEvents = true)
+            try {
+                val events = searchEventsUseCase(
+                    artistMbid = current.activeArtistMbid,
+                    venueId = current.activeVenueId,
+                    venueCity = if (current.activeArtistMbid == null && current.activeVenueId == null) current.locationFilter.city else null,
+                    venueCountry = if (current.activeArtistMbid == null && current.activeVenueId == null) current.locationFilter.country else null,
+                )
+                val updated = _uiState.value as? ConcertUiState.Success ?: return@launch
+                _uiState.value = updated.copy(
+                    allConcerts = events,
+                    concerts = applyClientFilters(events, updated.selectedGenre),
+                    isLoadingEvents = false,
+                )
+            } catch (_: Exception) {
+                val updated = _uiState.value as? ConcertUiState.Success ?: return@launch
+                _uiState.value = updated.copy(isLoadingEvents = false)
+            }
+        }
+    }
+
+    private fun fetchEventsByLocation() {
+        viewModelScope.launch {
+            val current = _uiState.value as? ConcertUiState.Success ?: return@launch
+            try {
+                val events = searchEventsUseCase(
+                    venueCity = current.locationFilter.city,
+                    venueCountry = current.locationFilter.country,
+                )
+                val updated = _uiState.value as? ConcertUiState.Success ?: return@launch
+                _uiState.value = updated.copy(
+                    allConcerts = events,
+                    concerts = applyClientFilters(events, updated.selectedGenre),
+                    isLoadingEvents = false,
+                )
+            } catch (_: Exception) {
+                val updated = _uiState.value as? ConcertUiState.Success ?: return@launch
+                _uiState.value = updated.copy(isLoadingEvents = false)
+            }
+        }
+    }
+
+    fun onNavigateToArtistDetail(artistMbid: String, name: String, imageUrl: String?) {
+        viewModelScope.launch {
+            val current = _uiState.value as? ConcertUiState.Success ?: return@launch
+            _uiState.value = current.copy(
+                isDetailLoading = true,
+                detailConcerts = emptyList(),
+                detailPastConcerts = emptyList(),
+                selectedArtistName = name,
+                selectedArtistImageUrl = imageUrl,
+            )
+            try {
+                val upcoming = getUpcomingArtistEventsUseCase(name)
+                val pastEvents = searchEventsUseCase(artistMbid = artistMbid)
+                val today = LocalDate.now()
+                val past = pastEvents
+                    .filter { it.datetime != null && it.datetime.isBefore(today) }
+                    .sortedByDescending { it.datetime }
+                val updated = _uiState.value as? ConcertUiState.Success ?: return@launch
+                _uiState.value = updated.copy(
+                    detailConcerts = upcoming,
+                    detailPastConcerts = past,
+                    isDetailLoading = false,
+                )
+            } catch (_: Exception) {
+                val updated = _uiState.value as? ConcertUiState.Success ?: return@launch
+                _uiState.value = updated.copy(isDetailLoading = false)
+            }
+        }
+    }
+
+    fun onNavigateToVenueDetail(venueId: String, name: String, city: String, lat: Double, lng: Double) {
+        viewModelScope.launch {
+            val current = _uiState.value as? ConcertUiState.Success ?: return@launch
+            _uiState.value = current.copy(
+                isDetailLoading = true,
+                detailConcerts = emptyList(),
+                selectedVenueName = name,
+                selectedVenueCity = city,
+                selectedVenueLat = lat,
+                selectedVenueLng = lng,
+            )
+            try {
+                val events = searchEventsUseCase(venueId = venueId)
+                val updated = _uiState.value as? ConcertUiState.Success ?: return@launch
+                _uiState.value = updated.copy(
+                    detailConcerts = events,
+                    isDetailLoading = false,
+                )
+            } catch (_: Exception) {
+                val updated = _uiState.value as? ConcertUiState.Success ?: return@launch
+                _uiState.value = updated.copy(isDetailLoading = false)
+            }
+        }
+    }
+
+    fun loadAlbumDistribution(concertId: String) {
+        viewModelScope.launch {
+            val current = _uiState.value as? ConcertUiState.Success ?: return@launch
+            val concert = current.allConcerts.find { it.id == concertId }
+                ?: current.detailConcerts.find { it.id == concertId }
+                ?: current.detailPastConcerts.find { it.id == concertId }
+                ?: return@launch
+            if (concert.setlist.isEmpty()) return@launch
+
+            _uiState.value = current.copy(isAlbumDistributionLoading = true, albumDistribution = emptyMap())
+            try {
+                val enriched = enrichSetlistWithAlbumsUseCase(concert.artistName, concert.setlist)
+                val distribution = enriched
+                    .filter { !it.isTape && it.coverArtist == null }
+                    .mapNotNull { it.albumName }
+                    .groupingBy { it }
+                    .eachCount()
+                    .entries
+                    .sortedByDescending { it.value }
+                    .associate { it.key to it.value }
+                val updated = _uiState.value as? ConcertUiState.Success ?: return@launch
+                _uiState.value = updated.copy(
+                    albumDistribution = distribution,
+                    isAlbumDistributionLoading = false,
+                )
+            } catch (_: Exception) {
+                val updated = _uiState.value as? ConcertUiState.Success ?: return@launch
+                _uiState.value = updated.copy(isAlbumDistributionLoading = false)
+            }
+        }
+    }
+
+    private fun applyClientFilters(
+        concerts: List<Concert>,
+        genre: Genre?,
+    ): List<Concert> {
+        if (genre == null) return concerts
+        return concerts.filter { it.genreId == genre.id }
+    }
+}
+package com.algodrill.concerts.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.rememberAsyncImagePainter
+import com.algodrill.concerts.R
+import com.algodrill.designsystem.component.atom.*
+import com.algodrill.designsystem.component.molecule.SuggestionItem
+import com.algodrill.designsystem.component.token.icon.Icons
+import com.algodrill.designsystem.component.token.icon.filled.MapPin
+import com.algodrill.designsystem.theme.FlowTheme
+
+@Composable
+fun SeeAllArtistsScreen(
+    onBack: () -> Unit,
+    onArtistClick: (String, String, String?) -> Unit,
+    viewModel: ConcertViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val state = uiState as? ConcertUiState.Success ?: return
+
+    SeeAllContent(
+        title = stringResource(R.string.see_all_title_artists),
+        onBack = onBack,
+        modifier = modifier,
+    ) {
+        items(state.allArtistSuggestions) { suggestion ->
+            SuggestionItem(
+                leadingContent = {
+                    Image(
+                        painter = rememberAsyncImagePainter(model = suggestion.imageUrl),
+                        contentDescription = stringResource(R.string.cd_artist_suggestion_image, suggestion.displayName),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                },
+                text = suggestion.displayName,
+                onClick = { onArtistClick(suggestion.artistMbid, suggestion.artistName, suggestion.imageUrl) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+    }
+}
+
+@Composable
+fun SeeAllVenuesScreen(
+    onBack: () -> Unit,
+    onVenueClick: (String, String, String, Double, Double) -> Unit,
+    viewModel: ConcertViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val state = uiState as? ConcertUiState.Success ?: return
+
+    SeeAllContent(
+        title = stringResource(R.string.see_all_title_venues),
+        onBack = onBack,
+        modifier = modifier,
+    ) {
+        items(state.allVenueSuggestions) { suggestion ->
+            SuggestionItem(
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Filled.MapPin,
+                        contentDescription = stringResource(R.string.cd_venue_location),
+                        tint = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.high),
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                text = suggestion.displayName,
+                onClick = {
+                    onVenueClick(
+                        suggestion.venueId,
+                        suggestion.venueName,
+                        suggestion.city,
+                        suggestion.lat,
+                        suggestion.lng,
+                    )
+                },
+                modifier = Modifier.animateItem(),
+            )
+        }
+    }
+}
+
+@Composable
+fun SeeAllEventsScreen(
+    onBack: () -> Unit,
+    onEventClick: (String) -> Unit,
+    viewModel: ConcertViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val state = uiState as? ConcertUiState.Success ?: return
+
+    SeeAllContent(
+        title = stringResource(R.string.see_all_title_events),
+        onBack = onBack,
+        modifier = modifier,
+    ) {
+        items(state.allEventSuggestions) { suggestion ->
+            SuggestionItem(
+                leadingContent = {
+                    Image(
+                        painter = rememberAsyncImagePainter(model = suggestion.imageUrl),
+                        contentDescription = stringResource(R.string.cd_event_suggestion_image, suggestion.displayName),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                },
+                text = suggestion.displayName,
+                onClick = { onEventClick(suggestion.eventId) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeeAllContent(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+) {
+    val screenDescription = stringResource(R.string.cd_see_all, title)
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(FlowTheme.radius.none),
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .semantics { contentDescription = screenDescription },
+        ) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(FlowTheme.space.m),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(FlowTheme.space.m),
+                ) {
+                    val backDescription = stringResource(R.string.cd_back_button)
+                    CircleIconButton(
+                        onClick = onBack,
+                        color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.subtle),
+                        modifier = Modifier.semantics { contentDescription = backDescription },
+                    ) {
+                        Text(
+                            text = "\u2190",
+                            style = FlowTheme.typography.Main.medium.bold,
+                        )
+                    }
+                    Text(
+                        text = title,
+                        style = FlowTheme.typography.Main.large.extraBold,
+                    )
+                }
+            }
+
+            content()
+        }
+    }
+}
+
+package com.algodrill.concerts.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.rememberAsyncImagePainter
+import com.algodrill.concerts.R
+import com.algodrill.concerts.ui.component.ShimmerConcertCard
+import com.algodrill.designsystem.component.atom.Icon
+import com.algodrill.designsystem.component.atom.Surface
+import com.algodrill.designsystem.component.atom.Text
+import com.algodrill.designsystem.component.molecule.ConcertCard
+import com.algodrill.designsystem.component.token.icon.Icons
+import com.algodrill.designsystem.component.token.icon.filled.MapPin
+import com.algodrill.designsystem.component.token.motion.Motion
+import com.algodrill.designsystem.theme.FlowTheme
+import java.time.LocalDate
+
+@Composable
+fun VenueDetailScreen(
+    onBack: () -> Unit,
+    onConcertClick: (String) -> Unit,
+    viewModel: ConcertViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val state = uiState as? ConcertUiState.Success ?: return
+    val context = LocalContext.current
+
+    val screenDescription = stringResource(R.string.cd_venue_detail, state.selectedVenueName ?: "")
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(FlowTheme.radius.none),
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .animateContentSize(animationSpec = tween(Motion.MEDIUM))
+                .semantics { contentDescription = screenDescription },
+            contentPadding = PaddingValues(
+                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            ),
+        ) {
+            // Header
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(FlowTheme.space.m),
+                ) {
+                    // Back button
+                    val backDescription = stringResource(R.string.cd_back_button)
+                    Surface(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .semantics { contentDescription = backDescription }
+                            .clickable(onClick = onBack),
+                        shape = CircleShape,
+                        color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.subtle),
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Text(
+                                text = "\u2190",
+                                style = FlowTheme.typography.Main.medium.bold,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(FlowTheme.space.l))
+
+                    // Large location icon
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(100.dp),
+                            shape = CircleShape,
+                            color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.subtle),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    imageVector = Icons.Filled.MapPin,
+                                    contentDescription = stringResource(R.string.cd_venue_location),
+                                    tint = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.high),
+                                    modifier = Modifier.size(48.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(FlowTheme.space.m))
+
+                    // Venue name
+                    Text(
+                        text = state.selectedVenueName ?: "",
+                        style = FlowTheme.typography.Main.large.extraBold,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    // City — clickable to open Maps
+                    if (!state.selectedVenueCity.isNullOrBlank()) {
+                        val lat = state.selectedVenueLat
+                        val lng = state.selectedVenueLng
+                        Text(
+                            text = state.selectedVenueCity,
+                            style = FlowTheme.typography.Main.small.regular,
+                            color = if (lat != 0.0 && lng != 0.0) FlowTheme.colors.primary else FlowTheme.colors.onSurface.copy(
+                                alpha = FlowTheme.opacity.high,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (lat != 0.0 && lng != 0.0) {
+                                        Modifier.clickable {
+                                            val uri = "geo:$lat,$lng?q=${Uri.encode(state.selectedVenueName)}".toUri()
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        )
+                    }
+                }
+            }
+
+            // Section title
+            item {
+                Text(
+                    text = stringResource(R.string.detail_upcoming_concerts),
+                    style = FlowTheme.typography.Main.small.semiBold,
+                    color = FlowTheme.colors.onSurface.copy(alpha = FlowTheme.opacity.high),
+                    modifier = Modifier.padding(
+                        horizontal = FlowTheme.space.m,
+                        vertical = FlowTheme.space.s,
+                    ),
+                )
+            }
+
+            if (state.isDetailLoading) {
+                items(3) {
+                    ShimmerConcertCard(
+                        modifier = Modifier.padding(horizontal = FlowTheme.space.m),
+                    )
+                }
+            } else {
+                items(state.detailConcerts, key = { it.id }) { concert ->
+                    ConcertCard(
+                        artistName = concert.artistName,
+                        datetime = concert.datetime ?: LocalDate.now(),
+                        venue = buildString {
+                            append(concert.venue)
+                            if (concert.city.isNotBlank()) {
+                                append(", ")
+                                append(concert.city)
+                            }
+                        },
+                        artistImage = rememberAsyncImagePainter(model = concert.imageUrl),
+                        isPast = concert.datetime?.isBefore(java.time.LocalDate.now()) == true,
+                        modifier = Modifier
+                            .animateItem()
+                            .padding(horizontal = FlowTheme.space.m)
+                            .clickable { onConcertClick(concert.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+package com.algodrill.concerts.ui.component
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.algodrill.designsystem.component.atom.Surface
+import com.algodrill.designsystem.component.atom.ShimmerBox
+import com.algodrill.designsystem.theme.FlowTheme
+
+@Composable
+fun ShimmerConcertCard(
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FlowTheme.radius.xl),
+    ) {
+        Row(
+            modifier = Modifier.padding(FlowTheme.space.m),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FlowTheme.space.m),
+        ) {
+            ShimmerBox(
+                modifier = Modifier.size(56.dp),
+                shape = CircleShape,
+            )
+
+            Column {
+                ShimmerBox(
+                    modifier = Modifier
+                        .width(140.dp)
+                        .height(16.dp),
+                )
+                Spacer(modifier = Modifier.height(FlowTheme.space.xs))
+                ShimmerBox(
+                    modifier = Modifier
+                        .width(200.dp)
+                        .height(12.dp),
+                )
+            }
+        }
+    }
+}

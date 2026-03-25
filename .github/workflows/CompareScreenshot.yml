@@ -1,0 +1,88 @@
+name: CompareScreenshot
+
+on:
+  pull_request:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  compare-screenshot:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Download baseline screenshots
+        id: download-baseline
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          workflow: StoreScreenshot.yml
+          branch: master
+          name: screenshot
+          path: design-system/src/test/screenshots/
+          if_no_artifact_found: warn
+
+      - name: Check baseline exists
+        id: check-baseline
+        run: |
+          if ls design-system/src/test/screenshots/*.png 1>/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compare screenshots
+        if: steps.check-baseline.outputs.exists == 'true'
+        run: ./gradlew :design-system:compareRoborazziDebug
+
+      - name: Record screenshots (no baseline available)
+        if: steps.check-baseline.outputs.exists != 'true'
+        run: ./gradlew :design-system:recordRoborazziDebug
+
+      - name: Copy baselines for changed screenshots
+        if: steps.check-baseline.outputs.exists == 'true'
+        run: |
+          mkdir -p design-system/build/outputs/roborazzi
+          for actual in design-system/build/outputs/roborazzi/*_actual.png; do
+            [ -f "$actual" ] || continue
+            base=$(basename "$actual" _actual.png)
+            baseline="design-system/src/test/screenshots/${base}.png"
+            if [ -f "$baseline" ]; then
+              cp "$baseline" "design-system/build/outputs/roborazzi/${base}_before.png"
+            fi
+          done
+
+      - name: Ensure output directory exists
+        if: always()
+        run: mkdir -p design-system/build/outputs/roborazzi
+      - name: Upload screenshot diff artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-diff
+          path: design-system/build/outputs/roborazzi/
+          retention-days: 30
+          include-hidden-files: false
+          if-no-files-found: ignore
+
+      - name: Save PR number
+        if: always()
+        run: echo "${{ github.event.pull_request.number }}" > pr_number.txt
+
+      - name: Upload PR number
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-number
+          path: pr_number.txt

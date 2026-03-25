@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="concerts_title">Concerts</string>
+    <string name="concerts_error_title">Impossible de charger les concerts</string>
+    <string name="concerts_retry">Réessayer</string>
+    <string name="concerts_empty">Aucun concert disponible</string>
+    <string name="concert_detail_date">Date</string>
+    <string name="concert_detail_venue">Lieu</string>
+    <string name="concert_detail_back">Retour</string>
+    <string name="concert_detail_lineup">Artistes</string>
+    <string name="concert_detail_tickets">Voir sur setlist.fm</string>
+    <string name="genre_all">Tous</string>
+    <string name="search_placeholder">Rechercher un artiste, une salle ou un événement</string>
+    <string name="search_section_artists">Artistes</string>
+    <string name="search_section_venues">Salles de concert</string>
+    <string name="search_section_events">Événements</string>
+    <string name="filter_date_label">Date</string>
+    <string name="filter_date_start">Du</string>
+    <string name="filter_date_end">Au</string>
+    <string name="filter_location_label">Lieu</string>
+    <string name="filter_genre_label">Genre</string>
+    <string name="filter_location_city">Rechercher une ville…</string>
+    <string name="concerts_no_results">Aucun concert pour cette recherche</string>
+    <string name="search_see_all_artists">Voir tous les artistes</string>
+    <string name="search_see_all_venues">Voir toutes les salles</string>
+    <string name="search_see_all_events">Voir tous les événements</string>
+    <string name="detail_upcoming_concerts">Concerts à venir</string>
+    <string name="detail_past_concerts">Concerts passés</string>
+    <string name="detail_setlist">Setlist</string>
+    <string name="detail_albums">Albums</string>
+    <string name="detail_song_cover">reprise de %1$s</string>
+    <string name="detail_song_tape">bande</string>
+    <string name="detail_no_upcoming_concerts">Aucun concert à venir</string>
+    <string name="detail_no_past_concerts">Aucun concert passé</string>
+    <string name="venue_detail_address">Adresse</string>
+    <string name="venue_detail_open_maps">Ouvrir dans Plans</string>
+    <string name="see_all_title_artists">Artistes</string>
+    <string name="see_all_title_venues">Salles de concert</string>
+    <string name="see_all_title_events">Événements</string>
+</resources>
