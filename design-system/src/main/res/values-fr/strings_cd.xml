@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="cd_concert_card">Concert de %1$s le %2$s à %3$s</string>
-    <string name="cd_artist_image">Photo de %1$s</string>
-</resources>
