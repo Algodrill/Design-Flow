@@ -63,7 +63,7 @@ fun ConcertCard(
         modifier = modifier
             .fillMaxWidth()
             .semantics { contentDescription = cardContentDescription },
-        shape = RoundedCornerShape(FlowTheme.radius.xl),
+        shape = RoundedCornerShape(FlowTheme.radius.m),
         color = FlowTheme.colors.surface,
         contentColor = FlowTheme.colors.onSurface,
     ) {
